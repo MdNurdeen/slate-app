@@ -63,15 +63,23 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const isSaved = (id) => S.saved.some((s) => s.videoId === id);
 const saveBtn = (v) => `<button data-save="${esc(v.id)}" ${isSaved(v.id) ? "disabled" : ""}>${isSaved(v.id) ? "Saved" : "Save"}</button>`;
 
+// Shows that something is happening, what it is and how far along. `stages` are [name, where it starts], from 0 to 1.
+const FIND = [["Search YouTube", 0], ["Check each channel", 0.4]], RUN = [["Search YouTube", 0], ["Read views and comments", 0.55], ["Compare with each channel's usual", 0.6]];
+const working = (title, note, stages) => `<div class="working" role="status"><h2><i class="spin"></i>${title}</h2><progress max="1"></progress><p class="doing"></p><ul>${stages.map(([name]) => `<li><i></i>${name}</li>`).join("")}</ul><p class="soft small">${note}</p></div>`;
+function advance(el, stages, now) {
+  if (!el) return;
+  $("progress", el).value = Math.max(0.03, now.done); $(".doing", el).textContent = now.text;
+  const at = stages.filter(([, from]) => now.done >= from).length - 1; $$("li", el).forEach((li, i) => { li.className = i < at ? "did" : i === at ? "now" : ""; });
+}
 async function load() {
   const was = S?.job.running; S = await call("/state"); loaded = Date.now(); current = S.id; chrome(); clearTimeout(timer);
-  if (S.job.running) timer = setTimeout(guard(load), 1500); else if (was) { render(); toast(S.job.error || (S.job.profile === S.id ? `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.` : `Research finished for ${S.job.name}.`)); }
+  advance($("#main .working"), RUN, S.job); if (S.job.running) timer = setTimeout(guard(load), 1500); else if (was) { render(); toast(S.job.error || (S.job.profile === S.id ? `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.` : `Research finished for ${S.job.name}.`)); }
 }
 async function refresh() { await load(); render(); }
 function chrome() {
   $("#channel").innerHTML = `<button id="pick" aria-haspopup="dialog" title="Switch channel"><span>${esc(S.channel)}</span></button>`; $("#pick").onclick = menu;
   const me = $("#me"); me.hidden = false; me.textContent = initial(S.me.name || S.me.email || S.channel); me.onclick = menu;
-  document.body.classList.toggle("busy", S.job.running); $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").innerHTML = S.job.running ? "Researching…" : "Run<i> research</i>";
+  document.body.classList.toggle("busy", S.job.running); $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").innerHTML = S.job.running ? `<b class="spin"></b>Researching` : "Run<i> research</i>";
   $("#nav").innerHTML = VIEWS.map((v) => `<button data-v="${v}" ${v === view ? 'aria-current="page"' : ""}>${icon(v)}<span>${NAMES[v]?.replace(" form", "<i> form</i>") ?? (v === "accounts" ? "Niche" : v[0].toUpperCase() + v.slice(1))}</span>${v === "saved" && S.saved.length ? ` <b class="count">${S.saved.length}</b>` : ""}</button>`).join("");
   $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.v)));
   const st = $("#status"), p = S.lastRun?.problems ?? []; st.hidden = !(S.job.running || S.job.error || p.length);
@@ -172,7 +180,7 @@ function render() {
 const hasNiche = () => S.settings.searches.length + S.settings.longSearches.length > 0;
 // What's left to do before the first results.
 const nothing = () => {
-  if (S.job.running && S.job.profile === S.id) return `<div class="empty"><b>Research is running</b>The first run takes a few minutes. Results appear here by themselves.</div>`;
+  if (S.job.running && S.job.profile === S.id) return working("Researching", "The first run takes a few minutes. You can close Slate and come back. The results will be here.", RUN);
   const steps = [["Add your free YouTube key", REMOTE && S.me.owner ? "Do this in Settings on your Mac." : "It takes about five minutes, once. Slate shows you how.", S.hasKey, ...(REMOTE && S.me.owner ? ["Open Settings", "settings"] : ["Add the key", "key"])], ["Say what you're looking for", "Describe your niche in your own words, or add accounts that make that kind of video.", hasNiche(), "Set the niche", "accounts"], ["Run research", "The first run takes a few minutes.", false, "Run research", ""]], now = steps.findIndex((x) => !x[2]);
   return `<div class="start"><h1>${steps[0][2] && steps[1][2] ? "Ready to go" : "Get started"}</h1>${steps.map(([title, text, done, label, to], i) => `<div class="step ${done ? "done" : i === now ? "now" : ""}"><i class="face">${done ? "✓" : i + 1}</i><div><b>${title}</b><p class="soft">${text}</p>${i === now ? `<button class="main" data-go="${to}" ${S.job.running ? "disabled" : ""}>${label}</button>` : ""}</div></div>`).join("")}</div>`;
 };
@@ -182,7 +190,7 @@ const toggle = (options, now) => `<div class="toggle" role="group">${options.map
 const tabs = () => `<div class="bar head"><h1>${NAMES[view]}</h1><span class="soft grow">${view === "short" ? "Up to 3 minutes" : "Over 3 minutes"}, last ${S.settings.days} days, updated ${ago(S.lastRun.at)}</span>${toggle([["topics", "Topics"], ["videos", "Videos"]], tab)}</div>`;
 const inSection = () => S.videos.filter((v) => v.short === (view === "short"));
 function section() {
-  if (!S.lastRun) { $("#main").innerHTML = nothing(); return wireEmpty(); }
+  if (!S.lastRun) { $("#main").innerHTML = nothing(); advance($("#main .working"), RUN, S.job); return wireEmpty(); }
   // No topic stands out, but there are videos: show those instead of an empty page.
   if (tab === "topics" && !chose && !S[view].topics.length && inSection().length) { tab = "videos"; if (!inSection().some((v) => v.breakout)) filter.times = "0"; }
   (tab === "topics" ? topics : videos)();
@@ -264,8 +272,12 @@ function accounts() {
 }
 async function find(about) {
   if (!S.hasKey) return REMOTE && S.me.owner ? go("settings") : keyBox();
-  const say = $("#f-say"), b = $("#describe .main"); say.textContent = "Looking through YouTube. This takes up to a minute."; b.textContent = "Finding channels";
-  let g; try { g = await call("/find", { about }); } finally { if (b.isConnected) { b.textContent = "Find channels"; say.textContent = ""; } }
+  const d = $("#dialog"), b = $("#describe .main"), label = b.innerHTML, start = { text: "Starting", done: 0 }; b.innerHTML = `<b class="spin"></b>Finding channels`;
+  d.innerHTML = working("Finding channels", "This takes up to a minute. The list opens by itself when it's ready.", FIND); const box = $(".working", d); advance(box, FIND, start);
+  if (!d.open) d.showModal(); d.focus();
+  let g, over = false;
+  (async () => { while (!over) { await new Promise((r) => setTimeout(r, 900)); if (over || !box.isConnected) continue; try { const now = await call("/finding"); if (!over) advance(box, FIND, now); } catch { /* the search itself says what went wrong */ } } })();
+  try { g = await call("/find", { about }); } catch (e) { if (box.isConnected) d.close(); throw e; } finally { over = true; if (b.isConnected) b.innerHTML = label; }
   await load(); pickBox(g, about);
 }
 // The channels that came up, best first, with the first five ticked.
@@ -275,7 +287,7 @@ function pickBox(g, about) {
     <form>${g.channels.map((c, i) => `<div class="found"><input type="checkbox" id="f-${i}" value="${esc(c.id)}" ${i < 5 ? "checked" : ""}><label for="f-${i}"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(c.best.id)}/mqdefault.jpg"><span><b>${esc(c.name)}</b><span class="small">${c.subs === null ? "" : `${short(c.subs)} subscribers, `}usually ${short(c.usual)} views</span><span class="soft small">${c.short ? "Mostly Shorts" : "Mostly long videos"}, ${c.month ? `${plural(c.month, "video")} in the last 30 days` : "none in the last 30 days"}</span><span class="soft small">Top lately: ${esc(c.best.title)} (${short(c.best.views)})</span></span></label>${out(profileUrl("youtube", c), "Open")}</div>`).join("")}<div class="row end"><button type="button" id="f-no">Cancel</button><button class="main" id="f-go"></button></div></form>`;
   const ticked = () => $$(".found input", d).filter((x) => x.checked).map((x) => x.value), count = () => { const n = ticked().length; $("#f-go").textContent = n ? `Research with ${plural(n, "channel")}` : "Research without picking"; };
   $$(".found input", d).forEach((x) => (x.onchange = count)); count(); $("#f-no").onclick = () => d.close(); if (!d.open) d.showModal(); d.focus(); d.scrollTop = 0;
-  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); const r = await call("/pick", { ids: ticked() }); d.close(); await load(); go(r.view); toast("Research has started. The first run takes a few minutes."); });
+  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); $("#f-go").innerHTML = `<b class="spin"></b>Starting`; let r; try { r = await call("/pick", { ids: ticked() }); } catch (x) { count(); throw x; } d.close(); await load(); go(r.view); toast("Research has started. The first run takes a few minutes."); });
 }
 // Shows what Slate worked out, ready to edit. People Tells keeps its own filter, so there it only adds searches.
 function review(g) {
