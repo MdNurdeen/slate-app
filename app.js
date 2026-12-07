@@ -62,7 +62,7 @@ function menu() {
   const d = $("#dialog");
   d.innerHTML = `<div class="menu"><div class="bar"><h2 class="grow">Your channels</h2><button class="quiet" id="m-no">Close</button></div>${S.channels.map((c) => `<button data-c="${esc(c.id)}" ${c.id === S.id ? 'aria-current="true"' : ""}><i class="face">${esc(initial(c.name))}</i><span>${esc(c.name)}</span></button>`).join("")}<button id="m-add"><i class="face">+</i><span>Add a channel or niche</span></button><hr>
     <button id="m-set"><i class="face">${icon("settings")}</i><span>Settings</span></button>${REMOTE ? `<button id="m-out"><i class="face">${icon("out")}</i><span>Sign out</span></button>` : ""}<p class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 YouTube searches left today</p></div>`;
-  $("#m-no").onclick = () => d.close(); if (!d.open) d.showModal();
+  $("#m-no").onclick = () => d.close(); if (!d.open) d.showModal(); d.focus();
   $$("[data-c]", d).forEach((b) => (b.onclick = guard(async () => { if (b.dataset.c !== S.id) await open(b.dataset.c, view); d.close(); })));
   $("#m-add").onclick = () => { d.close(); addChannel(); }; $("#m-set").onclick = () => { d.close(); go("settings"); };
   if ($("#m-out")) $("#m-out").onclick = guard(signOut);
@@ -223,6 +223,13 @@ function settings() {
   $("#set").onsubmit = guard(async (e) => { e.preventDefault(); await call("/settings", { words: lines("#s-w"), topics: lines("#s-t"), searches: lines("#s-q"), longSearches: lines("#s-l"), exclude: lines("#s-x"), days: $("#s-d").value, daily: $("#s-a").checked }); await refresh(); toast("Saved. The next run uses these."); });
 }
 $("#run").onclick = guard(async () => { if (!S.hasKey) return go("settings"); if (!hasNiche()) return go("accounts"); await call("/run", {}); S.job.running = true; await load(); });
+// Tapping outside a box closes it, unless that would lose something typed or a suggestion that used searches.
+{
+  const d = $("#dialog"), outside = (e) => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+  let began = false;
+  d.addEventListener("pointerdown", (e) => { began = outside(e); });
+  d.addEventListener("click", (e) => { if (began && outside(e) && !$("#g-no") && !$$("input,textarea", d).some((x) => x.value !== x.defaultValue)) d.close(); });
+}
 // The phone's back gesture moves between sections.
 addEventListener("hashchange", () => { const v = location.hash.slice(1); if (S && v !== view && VIEWS.includes(v)) go(v); });
 // Coming back to a page left open on a phone shows fresh numbers, unless something is being typed.

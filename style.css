@@ -79,3 +79,4 @@ header:has(#nav:empty) { display:none; }
 .busy .logo::after { animation:sweep 1.6s ease-in-out infinite; } .opening { display:grid; place-items:center; min-height:70vh; } .login h1 { margin-bottom:14px; } .login p { margin-bottom:22px; }
 @keyframes rise { from { opacity:0; transform:translateY(45%); } } @keyframes draw { from { transform:scaleX(0); } } @keyframes sweep { 0% { transform:translateX(-100%); } 50% { transform:none; } 100% { transform:translateX(100%); } }
 @media (prefers-reduced-motion:reduce) { .logo::after,.logo i,.busy .logo::after { animation:none; } }
+dialog:focus { outline:none; }
