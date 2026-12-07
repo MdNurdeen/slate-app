@@ -40,9 +40,9 @@ i { font-style:normal; } .count { font-weight:inherit; } nav svg,.topic img { di
 @media (max-width:760px) {
   :root { --bar:58px; --low:env(safe-area-inset-bottom,0px); --warm:#9a6200; } body { -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
   input,textarea,select { font-size:16px; } button,select,input:not([type=checkbox]) { min-height:44px; } button:active:not(:disabled) { opacity:.7; } h1 { font-size:24px; letter-spacing:-.01em; }
-  header { position:sticky; top:0; z-index:5; flex-wrap:nowrap; gap:8px; min-height:0; padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px 16px; } .brand { flex:1; min-width:0; } .brand strong { display:none; }
+  header { position:sticky; top:0; z-index:5; flex-wrap:nowrap; gap:8px; min-height:0; padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px 16px; } .brand { flex:1; min-width:0; } .brand { line-height:1.1; } .brand .logo { display:table; font-size:15px; padding-bottom:4px; } .brand .logo::after { height:2px; }
   #me { width:44px; height:44px; font-size:18px; } label.check input { width:22px; height:22px; } .cards td:first-child a { display:inline-block; padding:6px 0; } .menu > button { min-height:54px; font-size:17px; } #toast button { min-height:44px; margin-block:-10px; }
-  #pick { max-width:100%; padding:0 4px 0 0; font-size:18px; font-weight:650; color:var(--ink); text-overflow:ellipsis; } #run i,nav i { display:none; } #run { padding:6px 18px; }
+  #pick { max-width:100%; min-height:30px; margin-left:-1px; padding:0 4px 0 0; font-size:18px; font-weight:650; color:var(--ink); text-overflow:ellipsis; } #run i,nav i { display:none; } #run { padding:6px 18px; }
   nav svg { display:block; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
   nav { position:fixed; inset:auto 0 0; z-index:6; background:var(--panel); border-top:1px solid var(--line); padding-bottom:var(--low); overflow:visible; } nav:empty { display:none; }
   nav button { position:relative; flex:1; min-width:0; height:var(--bar); padding:6px 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11.5px; line-height:1.2; border:0; background:none; } nav button[aria-current] { color:var(--accent); } nav button[data-v=settings] { display:none; }
@@ -66,9 +66,16 @@ i { font-style:normal; } .count { font-weight:inherit; } nav svg,.topic img { di
   .cards tr { position:relative; display:flex; flex-wrap:wrap; gap:4px 16px; padding:14px 92px 14px 0; border-top:1px solid var(--line); } .cards td:first-child,.cards .full { flex-basis:100%; overflow-wrap:anywhere; } .cards td:first-child { font-weight:550; } .cards td.num { font-size:14px; color:var(--soft); text-align:left; } .cards [data-l=""] { display:none; } .cards [data-l]:not([data-l=""])::after { content:" " attr(data-l); } .cards .act { position:absolute; right:0; top:8px; }
   .own { flex-wrap:wrap; gap:6px 12px; } .own b { width:100%; } .post { flex-wrap:wrap; } .post .grow { flex-basis:100%; } .post .num { flex:1; text-align:left; } #track .grow,#look .grow { min-width:0; } #track select { flex:1 0 100%; } .teach button { width:100%; }
   .two { grid-template-columns:minmax(0,1fr); } .two td button { white-space:normal; text-align:left; padding-left:0; } #look .soft { flex-basis:100%; } #own { flex:1 0 100%; } .report,.saved { padding:16px; border-radius:14px; } .facts { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .saved .row { gap:10px; } .saved .row .grow { order:3; flex-basis:100%; } .narrow textarea { max-height:190px; }
-  .login { margin-top:14vh; } .login button { font-size:17px; min-height:50px; }
+  .login { margin-top:16vh; } .login button { font-size:17px; min-height:50px; }
   dialog { width:100%; max-width:none; margin:auto 0 0; border:0; border-radius:18px 18px 0 0; padding:22px 16px calc(16px + var(--low)); } dialog .end { position:sticky; bottom:calc(-16px - var(--low)); margin:0 -16px calc(-16px - var(--low)); padding:12px 16px calc(12px + var(--low)); background:var(--panel); border-top:1px solid var(--line); } dialog .end button { flex:1; }
 }
 @media (max-width:760px) and (prefers-color-scheme:dark) { :root { --warm:#e8b45a; } }
-.login img { border-radius:15px; display:block; margin-bottom:18px; } header:has(#nav:empty) { display:none; }
+header:has(#nav:empty) { display:none; }
 #describe textarea { margin-bottom:8px; }
+
+/* The logo is the name with a line under it. The line draws itself when Slate opens and keeps moving while research runs. */
+.logo { position:relative; display:inline-block; font-weight:800; font-size:19px; letter-spacing:-.045em; line-height:1; padding-bottom:5px; color:var(--ink); overflow:hidden; vertical-align:middle; } .logo::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:2.5px; border-radius:2px; background:var(--accent); transform-origin:left; animation:draw .7s cubic-bezier(.2,.8,.2,1) both; }
+.logo.big { font-size:54px; padding-bottom:12px; } .logo.big::after { height:5px; animation-delay:.35s; } .logo i { display:inline-block; animation:rise .55s cubic-bezier(.2,.8,.2,1) both; } .logo i:nth-child(2) { animation-delay:.05s; } .logo i:nth-child(3) { animation-delay:.1s; } .logo i:nth-child(4) { animation-delay:.15s; } .logo i:nth-child(5) { animation-delay:.2s; }
+.busy .logo::after { animation:sweep 1.6s ease-in-out infinite; } .opening { display:grid; place-items:center; min-height:70vh; } .login h1 { margin-bottom:14px; } .login p { margin-bottom:22px; }
+@keyframes rise { from { opacity:0; transform:translateY(45%); } } @keyframes draw { from { transform:scaleX(0); } } @keyframes sweep { 0% { transform:translateX(-100%); } 50% { transform:none; } 100% { transform:translateX(100%); } }
+@media (prefers-reduced-motion:reduce) { .logo::after,.logo i,.busy .logo::after { animation:none; } }

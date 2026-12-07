@@ -22,7 +22,7 @@ async function call(path, body) {
 function signIn() {
   clearTimeout(timer); S = undefined; if ($("#dialog").open) $("#dialog").close();
   $("#nav").innerHTML = ""; $("#channel").innerHTML = ""; $("#run").hidden = true; $("#me").hidden = true; $("#status").hidden = true;
-  $("#main").innerHTML = `<form class="login"><img src="icon.png" alt="" width="64" height="64"><h1>Sign in to Slate</h1><input hidden autocomplete="username" value="slate"><label><span>Password</span><input class="wide" type="password" id="pw" required maxlength="200" autocomplete="current-password"></label><button class="main">Sign in</button></form>`;
+  $("#main").innerHTML = `<form class="login"><h1><span class="logo big" role="img" aria-label="Slate"><i>S</i><i>l</i><i>a</i><i>t</i><i>e</i></span></h1><p class="soft">Sign in to see what's breaking out.</p><input hidden autocomplete="username" value="slate"><label><span>Password</span><input class="wide" type="password" id="pw" required maxlength="200" autocomplete="current-password"></label><button class="main">Sign in</button></form>`;
   $(".login").onsubmit = guard(async (e) => { e.preventDefault(); const { token } = await call("/login", { password: $("#pw").value }); localStorage.setItem("slate-login", token); note.hidden = true; await refresh(); });
 }
 // Kept by name, because a form that opens while a message is showing inside it would otherwise throw the message box away.
@@ -49,7 +49,7 @@ async function refresh() { await load(); render(); }
 function chrome() {
   $("#channel").innerHTML = `<button id="pick" aria-haspopup="dialog" title="Switch channel"><span>${esc(S.channel)}</span></button>`; $("#pick").onclick = menu;
   const me = $("#me"); me.hidden = false; me.textContent = initial(S.channel); me.onclick = menu;
-  $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").innerHTML = S.job.running ? "Researching…" : "Run<i> research</i>";
+  document.body.classList.toggle("busy", S.job.running); $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").innerHTML = S.job.running ? "Researching…" : "Run<i> research</i>";
   $("#nav").innerHTML = VIEWS.map((v) => `<button data-v="${v}" ${v === view ? 'aria-current="page"' : ""}>${icon(v)}<span>${NAMES[v]?.replace(" form", "<i> form</i>") ?? (v === "accounts" ? "Niche" : v[0].toUpperCase() + v.slice(1))}</span>${v === "saved" && S.saved.length ? ` <b class="count">${S.saved.length}</b>` : ""}</button>`).join("");
   $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.v)));
   const st = $("#status"), p = S.lastRun?.problems ?? []; st.hidden = !(S.job.running || S.job.error || p.length);
