@@ -71,3 +71,4 @@ i { font-style:normal; } .count { font-weight:inherit; } nav svg,.topic img { di
 }
 @media (max-width:760px) and (prefers-color-scheme:dark) { :root { --warm:#e8b45a; } }
 .login img { border-radius:15px; display:block; margin-bottom:18px; } header:has(#nav:empty) { display:none; }
+#describe textarea { margin-bottom:8px; }
