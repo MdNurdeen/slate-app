@@ -102,20 +102,20 @@ function menu() {
 // A guide shows one step at a time and remembers the step, because people leave for Google or Meta and come back.
 const pic = (name, alt, w, h) => `<img class="shot" src="guide-${name}.jpg" alt="${alt}" width="${w}" height="${h}">`;
 const copyable = (t) => `<button type="button" class="copy" data-copy="${t}"><code>${t}</code><span>Copy</span></button>`;
-function guide({ id, title, steps, label, save }) {
+function guide({ id, title, steps, label, save, readOnly }) {
   const d = $("#dialog"), place = `slate-guide-${id}-${S.me.email}`, last = steps.length - 1;
   const show = (n) => {
     localStorage.setItem(place, n); const s = steps[n];
     d.innerHTML = `<div class="bar"><h2 class="grow">${title}</h2><button type="button" class="quiet" id="g-no">Close</button></div><div class="dots" aria-hidden="true">${steps.map((_, i) => `<i${i <= n ? ' class="on"' : ""}></i>`).join("")}</div>
     <p class="soft small">Step ${n + 1} of ${steps.length}</p><h3>${s.name}</h3>${s.html}${s.open ? `<a class="go" href="${s.open[0]}" target="_blank" rel="noopener noreferrer">${s.open[1]}</a>` : ""}${s.after ?? ""}
-    <form id="g-f">${n === last ? `<div class="row paste"><input class="grow" type="password" id="g-v" required autocomplete="off" aria-label="${label}" placeholder="Paste it here">${navigator.clipboard?.readText ? `<button type="button" id="g-p">Paste</button>` : ""}</div><p class="said" id="g-said" role="alert" hidden></p>` : ""}
-    ${n === 0 ? `<button type="button" class="quiet flat" id="g-have">I already have a ${label}</button>` : ""}<div class="row end">${n ? `<button type="button" id="g-back">Back</button>` : ""}<button class="main">${n === last ? "Check and save" : s.next ?? "Done, next step"}</button></div></form>`;
+    <form id="g-f">${n === last && !readOnly ? `<div class="row paste"><input class="grow" type="password" id="g-v" required autocomplete="off" aria-label="${label}" placeholder="Paste it here">${navigator.clipboard?.readText ? `<button type="button" id="g-p">Paste</button>` : ""}</div><p class="said" id="g-said" role="alert" hidden></p>` : ""}
+    ${n === 0 && !readOnly ? `<button type="button" class="quiet flat" id="g-have">I already have a ${label}</button>` : ""}<div class="row end">${n ? `<button type="button" id="g-back">Back</button>` : ""}<button class="main">${n === last ? (readOnly ? "Close" : "Check and save") : readOnly ? "Next" : s.next ?? "Done, next step"}</button></div></form>`;
     if (!d.open) d.showModal(); d.focus(); d.scrollTop = 0; $("#g-no").onclick = () => d.close();
-    if (n) $("#g-back").onclick = () => show(n - 1); else $("#g-have").onclick = () => show(last);
+    if (n) $("#g-back").onclick = () => show(n - 1); else if ($("#g-have")) $("#g-have").onclick = () => show(last);
     $$("[data-copy]", d).forEach((b) => (b.onclick = guard(async () => { await navigator.clipboard.writeText(b.dataset.copy); $("span", b).textContent = "Copied"; })));
     if ($("#g-p")) $("#g-p").onclick = async () => { const t = await navigator.clipboard.readText().catch(() => ""); if (t) $("#g-v").value = t.trim(); else $("#g-v").focus(); };
     $("#g-f").onsubmit = async (e) => {
-      e.preventDefault(); if (n < last) return show(n + 1);
+      e.preventDefault(); if (n < last) return show(n + 1); if (readOnly) { localStorage.removeItem(place); return d.close(); }
       const b = $("#g-f .main"), said = $("#g-said"); b.disabled = true; b.textContent = "Checking"; said.hidden = true;
       try { await save($("#g-v").value.trim()); localStorage.removeItem(place); d.close(); await refresh(); }
       catch (x) { if (said.isConnected) { said.textContent = x.message; said.hidden = false; b.disabled = false; b.textContent = "Check and save"; } else toast(x.message); return; }
@@ -132,12 +132,19 @@ const keyBox = () => guide({ id: "key", title: "Add your YouTube key", label: "Y
   { name: "Make the key", html: `<p>Open the form, then do these four things.</p>`, open: ["https://console.cloud.google.com/apis/credentials/key", "Open the key form"],
     after: `<ol class="shots"><li>Type <b>Slate</b> as the name.${pic("name", "The Create API key form, with Name marked", 608, 260)}</li><li>Scroll down and tap <b>Select API restrictions</b>.${pic("choose", "The Select API restrictions list, marked", 608, 220)}</li><li>Type <b>YouTube</b>, tick <b>YouTube Data API v3</b> and press <b>OK</b>.${pic("tick", "YouTube Data API v3 ticked, with OK marked", 615, 308)}</li><li>Leave <b>None</b> selected and press <b>Create</b>.${pic("create", "Application restrictions set to None, with Create marked", 608, 540)}</li></ol><p class="soft small">If YouTube isn't in the list, go back a step and press Enable. It can take a minute to appear.</p>` },
   { name: "Copy the key and paste it here", html: `<p>Google now shows your key, a long line of letters and numbers. Copy it, come back here and paste it.</p><p class="soft small">Closed it too soon? Open ${out("https://console.cloud.google.com/apis/credentials", "your keys")} and press <b>Show key</b> next to Slate. On a phone, swipe the table sideways to find it.</p>` }] });
-const instagramBox = () => guide({ id: "instagram", title: "Connect Instagram", label: "token", save: (token) => call("/instagram", { token }), steps: [
+const ownerOnPhone = () => REMOTE && S.me.owner;
+function connectInstagram() {
+  if (!ownerOnPhone()) return instagramBox();
+  const d = $("#dialog");
+  d.innerHTML = `<div class="bar"><h2 class="grow">Connect Instagram</h2><button type="button" class="quiet" id="c-no">Close</button></div><p>Do this one on your Mac. Your own keys and connections can't be changed from a phone, so nobody who gets into your login can swap them.</p><ol><li>On your Mac, open <b>localhost:4310</b> in the browser.</li><li>Open <b>Niche</b> and press <b>Connect Instagram</b>.</li><li>Follow the steps. It takes about 15 minutes, once.</li></ol><p class="soft small">After that, Instagram works on your phone too.</p><div class="row end"><button type="button" class="main" id="c-see">See the steps</button></div>`;
+  if (!d.open) d.showModal(); d.focus(); d.scrollTop = 0; $("#c-no").onclick = () => d.close(); $("#c-see").onclick = instagramBox;
+}
+const instagramBox = () => guide({ id: "instagram", title: "Connect Instagram", label: "token", readOnly: ownerOnPhone(), save: (token) => call("/instagram", { token }), steps: [
   { name: "Check your accounts", html: `<p>This takes about 15 minutes and is easier on a computer. You need:</p><ul><li>an Instagram <b>business</b> or <b>creator</b> account. A personal one won't work, but you can switch for free in Instagram's settings.</li><li>a <b>Facebook Page</b> you manage, linked to that Instagram account.</li></ul><p class="soft small">Slate works without Instagram, so you can skip this.</p>`, open: ["https://www.facebook.com/business/help/connect-instagram-to-page", "How to link them"], next: "I have both" },
   { name: "Make a Meta app", html: `<p>The app is only for you. Nobody else sees it.</p><ol><li>Log in with the Facebook account that manages your Page.</li><li>Press <b>Create App</b> and name it Slate.</li><li>When it asks for a use case, pick <b>Manage messaging and content on Instagram</b>.</li><li>Open that use case and choose <b>API setup with Facebook login</b>. The one with Instagram login won't work here.</li></ol>`, open: ["https://developers.facebook.com/apps/", "Open Meta for Developers"], after: `<p class="soft small">If Meta says the link is broken, press <b>Login</b> at the top of that page, then open it again from here. The first time, it also asks you to sign up as a developer, which is free.</p>` },
   { name: "Make a token", html: `<p>A token is like a key for Instagram.</p><ol><li>Choose your Slate app in the <b>Meta App</b> list.</li><li>Under <b>Permissions</b>, press <b>Add a Permission</b> and add these four:${["instagram_basic", "instagram_manage_insights", "pages_show_list", "pages_read_engagement"].map(copyable).join("")}</li><li>Press <b>Generate Access Token</b>, then continue with your Facebook account. Tick your Page and your Instagram account if it asks.</li><li>Copy the token.</li></ol>`, open: ["https://developers.facebook.com/tools/explorer/", "Open the token page"] },
   { name: "Make it last", html: `<p>A new token stops after about an hour, so swap it for a longer one.</p><ol><li>Paste the token and press <b>Debug</b>.</li><li>Press <b>Extend Access Token</b> at the bottom.</li><li>Copy the new token it shows.</li></ol>`, open: ["https://developers.facebook.com/tools/debug/accesstoken/", "Open the token checker"] },
-  { name: "Paste the new token here", html: `<p>Slate checks that it works, then stores it encrypted.</p>` }] });
+  { name: ownerOnPhone() ? "Paste the new token on your Mac" : "Paste the new token here", html: `<p>Slate checks that it works, then stores it encrypted.</p>` }] });
 // Name and email. The password is asked for only when the email changes, and changing it is a step of its own.
 function accountBox() {
   const d = $("#dialog"), current = (id) => field(id, "Current password", 'type="password" required maxlength="200" autocomplete="current-password"'), end = (label) => `<div class="row end"><button type="button" id="u-no">Cancel</button><button class="main">${label}</button></div>`;
@@ -245,12 +252,12 @@ const out = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener
 function accounts() {
   const by = Object.fromEntries(S.videos.map((v) => [v.id, v]));
   const ideas = Object.values(S.videos.filter((v) => v.breakout && !S.tracked.some((c) => c.id === v.channelId)).reduce((m, v) => { (m[v.channelId] ??= { id: v.channelId, name: v.channel, subs: v.subs, n: 0 }).n++; return m; }, {})).sort((a, b) => b.n - a.n).slice(0, 12);
-  const state = (a) => a.platform === "tiktok" ? "Link only. TikTok doesn't let Slate read accounts." : a.read ? `${a.read} posts read` : S.instagram.length ? "Read on the next run" : "Waiting for Instagram to be connected";
+  const state = (a) => a.platform === "tiktok" ? "Link only. TikTok doesn't let Slate read accounts." : a.read ? `${a.read} posts read` : S.instagram.length ? "Read on the next run" : "Not connected yet";
   const mine = (site) => { const a = S.own[site]; return `<div class="own"><b>${SITES[site]}</b>${a ? `<span class="grow">${out(profileUrl(site, a), a.username ? "@" + a.username : a.name)} <span class="soft small">${a.followers === null ? "" : short(a.followers) + (site === "youtube" ? " subscribers" : " followers")}${site === "instagram" && !a.read ? state({ ...a, platform: site }) : ""}</span></span><button class="quiet" data-disown="${site}">Remove</button>` : `<form class="row grow" data-own="${site}"><input class="grow" required aria-label="Your ${SITES[site]}" placeholder="@username or link"><button>Add</button></form>`}</div>`; };
   const any = S.tracked.length + S.social.length;
   $("#main").innerHTML = `<section class="block"><h1>What are you looking for?</h1><p class="soft">${S.niche ? "One word is enough. Slate finds the best channels for it, you pick the ones you like, and the research starts." : `Write what else ${esc(S.channel)} should look for. It only shows relationship and manipulation videos, so add a new niche from the profile menu for any other subject.`}</p>
     <form id="describe"><textarea id="about" rows="${S.niche ? 3 : 5}" ${S.niche && (S.own.youtube || S.tracked.length) ? "" : "required"} maxlength="2000" aria-label="What you're looking for" placeholder="${S.niche ? EXAMPLE : "Example: Why people stay with a partner who lies, and how to spot guilt trips early."}">${esc(S.about)}</textarea><div class="row"><button class="main">${S.niche ? "Find channels" : "Suggest searches"}</button><span class="soft small" id="f-say">${S.niche ? `Uses up to 6 of the day's 100 searches.${S.own.youtube ? " Leave it empty to find channels like yours." : ""}` : "Uses up to 3 searches. You check the result before anything changes."}</span></div></form></section>
-    <section class="block"><h1>Your accounts</h1>${mine("youtube")}${mine("instagram")}</section>
+    <section class="block"><h1>Your accounts</h1>${mine("youtube")}${mine("instagram")}${S.instagram.length ? "" : `<div class="hint"><p>To read Instagram accounts, Slate needs a one-time connection to Instagram. It's free and optional.</p><button data-ig>Connect Instagram</button></div>`}</section>
     <section class="block"><h1>Reference accounts</h1><p class="soft">Optional. Accounts in the niche that Slate should learn from and keep checking.</p>
     <form class="bar" id="track"><select id="site" aria-label="Where">${Object.entries(SITES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><input class="grow" id="handle" required aria-label="Username" placeholder="@username or link"><button class="main">Add</button></form>
     ${S.tracked.length ? `<div class="scroll"><table class="cards"><thead><tr><th>YouTube</th><th class="num">Subscribers</th><th class="num">Usual Short</th><th class="num">Usual long video</th><th class="num">Breakouts</th><th>Strongest now</th><th></th></tr></thead><tbody>${S.tracked.map((c) => `<tr><td>${out(profileUrl("youtube", c), c.name)}</td><td class="num" data-l="subscribers">${short(c.subs)}</td><td class="num" data-l="usual Short">${short(c.usualShort)}</td><td class="num" data-l="usual long">${short(c.usualLong)}</td><td class="num" data-l="breakouts">${c.breakouts}</td><td class="full">${by[c.best] ? link(by[c.best]) : `<span class="soft">${S.lastRun ? "Nothing standing out" : "After the next run"}</span>`}</td><td class="act"><button class="quiet" data-un="${esc(c.id)}">Remove</button></td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -268,6 +275,7 @@ function accounts() {
   $$("[data-add]").forEach((b) => (b.onclick = act("/track", () => ({ platform: "youtube", handle: b.dataset.add }))));
   $$("[data-un]").forEach((b) => (b.onclick = act("/track", () => ({ remove: b.dataset.un }))));
   $$("[data-post]").forEach((b) => (b.onclick = act("/save", () => { const p = S.standouts[b.dataset.post]; return { title: p.text.split("\n")[0].slice(0, 200) || `Post by @${p.username}`, url: p.url, format: "short" }; })));
+  $$("[data-ig]").forEach((b) => (b.onclick = connectInstagram));
   if ($("#learn")) $("#learn").onclick = guard(async () => review(await call("/learn", {})));
 }
 async function find(about) {
@@ -357,7 +365,7 @@ function settings() {
   if ($("#pass")) $("#pass").onsubmit = guard(async (e) => { e.preventDefault(); await call("/password", { password: $("#p").value }); await refresh(); toast("Password saved."); });
   if ($("#p-off")) $("#p-off").onclick = guard(async () => { await call("/password", { off: true }); await refresh(); toast("Phone access is off."); });
   if ($("#drop")) $("#drop").onclick = guard(async () => { await call("/key", { remove: true }); await refresh(); });
-  if ($("#ig")) $("#ig").onclick = instagramBox;
+  if ($("#ig")) $("#ig").onclick = connectInstagram;
   if ($("#ig-off")) $("#ig-off").onclick = guard(async () => { await call("/instagram", { remove: true }); await refresh(); });
   if ($("#gone")) $("#gone").onclick = guard(async () => { if (!confirm(`Remove ${S.channel} and everything saved for it? This can't be undone.`)) return; const { id } = await call("/channel", { remove: true }); await open(id, "short"); });
   if ($("#back")) $("#back").onclick = guard(async () => { await call("/hide", { reset: true }); await refresh(); });
