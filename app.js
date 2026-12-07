@@ -216,16 +216,34 @@ function add(start = {}) {
   $("#a-no").onclick = () => d.close(); d.showModal();
   $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); await call("/save", { title: $("#a-title").value, url: $("#a-url").value, note: $("#a-note").value, theme: start.theme, format: $("#a-format").value }); d.close(); await refresh(); toast("Saved."); });
 }
+const middle = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
+const lasts = (n) => (n < 60 ? `${n} sec` : `${Math.round(n / 60)} min`);
+const facts = (list) => `<div class="facts">${list.filter(([v]) => v !== null && v !== undefined).map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join("")}</div>`;
+const examples = (list) => `<ul class="ex">${list.map((v) => `<li><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><div>${link(v)}<div class="soft small">${esc(v.channel)}, ${ago(v.published)}, ${lasts(v.seconds)}</div><div class="small">${times(v.times)} usual, ${short(v.views)} views</div></div></li>`).join("")}</ul>`;
+// What the latest research says about a saved topic or video, so the card says why it's worth making.
+function why(s) {
+  const kind = s.format ?? "short", same = S.videos.filter((v) => v.short === (kind === "short") && v.id !== s.videoId), v = S.videos.find((x) => x.id === s.videoId);
+  const words = s.title.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter((w) => w.length > 3);
+  const on = s.theme ? same.filter((x) => x.theme === s.theme) : s.videoId || !words.length ? [] : same.filter((x) => words.every((w) => x.title.toLowerCase().includes(w)));
+  const hits = on.filter((x) => x.breakout), show = (hits.length ? hits : on).slice(0, v ? 3 : 5), t = s.theme && S[kind].topics.find((x) => x.name === s.theme);
+  const first = v ? `<h3>This video now</h3>${facts([[times(v.times), "its channel's usual"], [short(v.views), "views"], [short(v.perDay), "views a day"], [short(v.subs), "subscribers"], [lasts(v.seconds), "long"]])}` : "";
+  const second = on.length ? `<h3>${v || s.videoId ? `${s.theme ? esc(s.theme) : "The topic"} as a whole` : "Why it's worth making"}</h3>${facts([[t ? t.score : null, "score out of 100"], [hits.length, hits.length === 1 ? "breakout" : "breakouts"], [new Set(on.map((x) => x.channelId)).size, new Set(on.map((x) => x.channelId)).size === 1 ? "channel covering it" : "channels covering it"], [short(middle(show.map((x) => x.views))), "typical views"], [lasts(middle(show.map((x) => x.seconds))), "typical length"]])}
+    ${t ? `<p class="small">${t.made.length ? `You've made ${t.made.slice(0, 3).map((e) => esc(e.title)).join(", ")}${t.made.length > 3 ? ` and ${t.made.length - 3} more` : ""}.` : S.knowsPast ? `<span class="up">None of your past episodes match this.</span>` : ""}</p>` : ""}<h3>${hits.length ? "Breaking out now" : "Videos on this, none breaking out right now"}</h3>${examples(show)}${s.theme ? `<button data-all="${esc(s.theme)}">See all ${plural(on.length, "video")}</button>` : ""}` : "";
+  return first + second || `<p class="soft">${S.lastRun ? "The latest research has no videos on this." : "Run research to see videos on this."} <button class="inline" data-key>Look it up in Keywords</button></p>`;
+}
 function saved() {
   const q = (s) => encodeURIComponent(s.theme || s.title);
   $("#main").innerHTML = `<div class="bar"><h1>Saved for scripts</h1><span class="soft grow">Ask Claude to write from this list.</span>${toggle([["short", "Short form"], ["long", "Long form"]], format)}<button id="own">Add a topic</button></div>` + (S.saved.filter((s) => (s.format ?? "short") === format).map((s) => `<article class="saved" data-id="${s.id}"><h2>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title)}</h2>
-    <p class="soft small">${[s.theme !== s.title && s.theme, s.channel, s.views !== null && short(s.views) + " views", s.times && `${s.times.toFixed(1)}× usual when saved`].filter(Boolean).map(esc).join(", ")}</p>
-    <textarea rows="2" aria-label="Your angle" placeholder="Your angle">${esc(s.note)}</textarea>
+    <p class="soft small">${[s.theme !== s.title && s.theme, s.channel, s.views && short(s.views) + " views", s.times && `${s.times.toFixed(1)}× usual when saved`, s.added && `${s.views || s.channel ? "saved" : "Saved"} ${ago(s.added)}`].filter(Boolean).map(esc).join(", ")}</p>
+    ${s.videoId ? `<a class="cover" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(s.videoId)}/mqdefault.jpg"></a>` : ""}${why(s)}
+    <h3>Your angle</h3><textarea rows="2" aria-label="Your angle" placeholder="What would you say about this that others haven't?">${esc(s.note)}</textarea>
     <div class="row"><select aria-label="Progress">${[["new", "To write"], ["script", "Script written"], ["made", "Video made"]].map(([k, l]) => `<option value="${k}" ${s.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
-    <span class="small soft grow">Look on <a href="https://www.tiktok.com/search?q=${q(s)}" target="_blank" rel="noopener noreferrer">TikTok</a>, <a href="https://www.reddit.com/search/?q=${q(s)}&sort=top&t=month" target="_blank" rel="noopener noreferrer">Reddit</a> or <a href="https://trends.google.com/trends/explore?q=${q(s)}" target="_blank" rel="noopener noreferrer">Google Trends</a></span><button class="quiet" data-rm>Remove</button></div></article>`).join("") || `<div class="empty"><b>Nothing saved yet</b>Save videos and topics you want scripts for.</div>`);
+    <span class="small soft grow">Look on <a href="https://www.tiktok.com/search?q=${q(s)}" target="_blank" rel="noopener noreferrer">TikTok</a>, <a href="https://www.reddit.com/search/?q=${q(s)}&sort=top&t=month" target="_blank" rel="noopener noreferrer">Reddit</a> or <a href="https://trends.google.com/trends/explore?q=${q(s)}" target="_blank" rel="noopener noreferrer">Google Trends</a></span><button class="quiet" data-rm>Remove</button></div></article>`).join("") || `<div class="empty"><b>Nothing saved for ${NAMES[format].toLowerCase()} yet</b>Save videos and topics you want scripts for.</div>`);
   $("#own").onclick = () => add({ format });
   $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
   $$(".saved").forEach((el) => { const id = el.dataset.id;
+    if ($("[data-all]", el)) $("[data-all]", el).onclick = (e) => { const theme = e.currentTarget.dataset.all; go(format); Object.assign(filter, { theme, times: "0" }); tab = "videos"; render(); };
+    if ($("[data-key]", el)) $("[data-key]", el).onclick = () => { go("keywords"); $("#q").value = S.saved.find((x) => x.id === id).title.slice(0, 100); $("#q").focus(); };
     $("textarea", el).onchange = guard(async (e) => { await call("/saved", { id, note: e.target.value }); await load(); });
     $("select", el).onchange = guard(async (e) => { await call("/saved", { id, status: e.target.value }); await load(); });
     $("[data-rm]", el).onclick = guard(async () => { const { undo } = await call("/saved", { id, remove: true }); await refresh(); toast("Removed.", undo); }); });
