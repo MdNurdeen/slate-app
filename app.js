@@ -1,0 +1,158 @@
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const VIEWS = ["short", "long", "keywords", "channels", "saved", "settings"];
+const NAMES = { short: "Short form", long: "Long form" };
+let S, view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "short", timer, tab = "topics", format = "short";
+const { remote: REMOTE, server } = window.SLATE;
+const filter = { q: "", times: "3", theme: "", sort: "score" };
+
+async function call(path, body) {
+  if (REMOTE && !server) throw new Error("This page isn't connected to your Mac yet.");
+  const token = REMOTE && localStorage.getItem("slate-login"), headers = { ...(body && { "content-type": "application/json" }), ...(token && { authorization: `Bearer ${token}` }) };
+  const down = () => { throw new Error(REMOTE ? "Can't reach your Mac. Check that it's awake, online and running Slate." : "Slate isn't running. Start it again, then reload."); };
+  const r = await fetch(server + "/api" + path, { headers, ...(body && { method: "POST", body: JSON.stringify(body) }) }).catch(down);
+  const data = await r.json().catch(down);
+  if (r.status === 401) { localStorage.removeItem("slate-login"); signIn(); }
+  if (!r.ok) throw new Error(data.error); return data;
+}
+// Away from the Mac, nothing loads until the password is right.
+function signIn() {
+  clearTimeout(timer); S = undefined; if ($("#dialog").open) $("#dialog").close();
+  $("#nav").innerHTML = ""; $("#channel").textContent = ""; $("#run").hidden = true; $("#status").hidden = true;
+  $("#main").innerHTML = `<form class="login"><h1>Sign in</h1><input hidden autocomplete="username" value="slate"><label><span>Password</span><input class="wide" type="password" id="pw" required maxlength="200" autocomplete="current-password"></label><button class="main">Sign in</button></form>`;
+  $(".login").onsubmit = guard(async (e) => { e.preventDefault(); const { token } = await call("/login", { password: $("#pw").value }); localStorage.setItem("slate-login", token); $("#toast").hidden = true; await refresh(); });
+}
+function toast(t) { const el = $("#toast"); ($("#dialog").open ? $("#dialog") : document.body).append(el); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; document.body.append(el); }, 5000); }
+const guard = (fn) => async (e) => { const b = e?.submitter ?? (e?.currentTarget?.tagName === "BUTTON" ? e.currentTarget : null); if (b) b.disabled = true; try { await fn(e); } catch (err) { toast(err.message); } finally { if (b?.isConnected) b.disabled = b.id === "run" && S.job.running; } };
+const short = (n) => n === null || n === undefined ? "n/a" : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+const times = (t) => t === null || t === undefined ? `<span class="soft" title="Too few recent videos to compare">n/a</span>` : `<span class="${t >= 3 ? "up" : ""}">${t >= 10 ? Math.round(t) : t.toFixed(1)}×</span>`;
+const ago = (d) => { const n = Math.floor((Date.now() - new Date(d)) / 864e5); return n < 1 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
+const link = (v) => `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a>`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const isSaved = (id) => S.saved.some((s) => s.videoId === id);
+const saveBtn = (v) => `<button data-save="${esc(v.id)}" ${isSaved(v.id) ? "disabled" : ""}>${isSaved(v.id) ? "Saved" : "Save"}</button>`;
+
+async function load() {
+  const was = S?.job.running; S = await call("/state"); chrome(); clearTimeout(timer);
+  if (S.job.running) timer = setTimeout(guard(load), 1500); else if (was) { render(); toast(S.job.error || `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.`); }
+}
+async function refresh() { await load(); render(); }
+function chrome() {
+  $("#channel").textContent = S.channel; $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").textContent = S.job.running ? "Researching…" : "Run research";
+  $("#nav").innerHTML = VIEWS.map((v) => `<button data-v="${v}" ${v === view ? 'aria-current="page"' : ""}>${NAMES[v] ?? v[0].toUpperCase() + v.slice(1)}${v === "saved" && S.saved.length ? " " + S.saved.length : ""}</button>`).join("");
+  $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.v)));
+  const st = $("#status"), p = S.lastRun?.problems ?? []; st.hidden = !(S.job.running || S.job.error || p.length);
+  st.innerHTML = S.job.running ? `<progress max="1" value="${S.job.done}"></progress>${esc(S.job.text)}` : S.job.error ? esc(S.job.error) : p.length ? `The last run missed ${p.length === 1 ? "one search or channel" : p.length + " searches or channels"}. First problem: ${esc(p[0])}` : "";
+}
+function go(v) { if (v !== view) { tab = "topics"; Object.assign(filter, { q: "", theme: "", times: "3" }); } if (NAMES[v]) format = v; view = v; location.hash = v; chrome(); render(); scrollTo(0, 0); }
+function render() {
+  ({ short: section, long: section, keywords, channels, saved, settings })[view]();
+}
+const nothing = () => `<div class="empty"><b>${S.hasKey ? "No research yet" : "Slate needs a free YouTube key"}</b>${S.hasKey ? "Run research takes a few minutes the first time." : `<p>It takes about five minutes to set up, once.</p><button class="main" id="setup">Set it up</button>`}</div>`;
+const wireEmpty = () => { if ($("#setup")) $("#setup").onclick = () => go("settings"); };
+
+const toggle = (options, now) => `<div class="toggle" role="group">${options.map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === now}">${l}</button>`).join("")}</div>`;
+const tabs = () => `<div class="bar"><h1>${NAMES[view]}</h1><span class="soft grow">${view === "short" ? "Up to 3 minutes" : "Over 3 minutes"}, last ${S.settings.days} days, updated ${ago(S.lastRun.at)}</span>${toggle([["topics", "Topics"], ["videos", "Videos"]], tab)}</div>`;
+const inSection = () => S.videos.filter((v) => v.short === (view === "short"));
+function section() {
+  if (!S.lastRun) { $("#main").innerHTML = nothing(); return wireEmpty(); }
+  (tab === "topics" ? topics : videos)();
+  $$("[data-t]").forEach((b) => (b.onclick = () => { tab = b.dataset.t; render(); }));
+}
+function topics() {
+  const by = Object.fromEntries(S.videos.map((v) => [v.id, v]));
+  $("#main").innerHTML = tabs() + (S[view].topics.map((t) => `<article class="topic"><div class="score" title="Out of 100: how strongly it's breaking out, and on how many channels">${t.score}</div><div><h2>${esc(t.name)}</h2>
+    <p class="soft">${plural(t.breakouts, "breakout")} on ${plural(t.channels, "channel")}, from ${plural(t.seen, "video")} on this topic</p>
+    <ul>${t.examples.slice(0, 3).map((id) => by[id]).map((v) => `<li><span>${link(v)} <span class="soft small">${esc(v.channel)}</span></span><span class="num">${times(v.times)} <span class="soft">${short(v.views)}</span></span></li>`).join("")}</ul>
+    <p class="small">${t.made.length ? `You've made ${t.made.slice(0, 3).map((e) => `${esc(e.title)}${e.views !== null ? ` (${short(e.views)} views)` : ""}`).join(", ")}${t.made.length > 3 ? ` and ${t.made.length - 3} more` : ""}.` : `<span class="up">None of your past episodes match this.</span>`}</p></div>
+    <div class="row" style="align-self:start"><button data-see="${esc(t.name)}">See videos</button><button data-topic="${esc(t.name)}">Save topic</button></div></article>`).join("") || `<div class="empty"><b>Nothing is breaking out</b>Try a longer period or more searches in Settings.</div>`);
+  $$("[data-see]").forEach((b) => (b.onclick = () => { Object.assign(filter, { theme: b.dataset.see, q: "", times: "3" }); tab = "videos"; render(); scrollTo(0, 0); }));
+  $$("[data-topic]").forEach((b) => (b.onclick = () => add({ title: b.dataset.topic, theme: b.dataset.topic, format: view })));
+}
+
+function videos() {
+  const opt = (o, v) => o.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("");
+  $("#main").innerHTML = tabs() + `<div class="bar"><input class="grow" data-f="q" aria-label="Filter by words" placeholder="Filter by title or channel" value="${esc(filter.q)}">
+    <select data-f="times" aria-label="Times usual views">${opt([["0", "All videos"], ["3", "3× usual or more"], ["10", "10× usual or more"]], filter.times)}</select>
+    <select data-f="theme" aria-label="Topic">${opt([["", "Any topic"], ...[...new Set(inSection().map((v) => v.theme).filter(Boolean))].sort().map((t) => [t, t])], filter.theme)}</select>
+    <select data-f="sort" aria-label="Sort">${opt([["score", "Strongest first"], ["times", "Most above usual"], ["perDay", "Fastest"], ["views", "Most views"], ["published", "Newest"]], filter.sort)}</select></div><div id="rows"></div>`;
+  $$("[data-f]").forEach((el) => (el.oninput = () => { filter[el.dataset.f] = el.value; rows(); }));
+  rows();
+}
+function rows() {
+  const q = filter.q.toLowerCase(), f = inSection().filter((v) => (!q || (v.title + v.channel).toLowerCase().includes(q)) && (filter.times === "0" || (v.times ?? 0) >= +filter.times) && (!filter.theme || v.theme === filter.theme));
+  f.sort((a, b) => filter.sort === "published" ? new Date(b.published) - new Date(a.published) : (b[filter.sort] ?? -1) - (a[filter.sort] ?? -1));
+  $("#rows").innerHTML = f.length ? `<p class="soft small">${plural(f.length, "video")}${f.length > 100 ? ", showing the first 100" : ""}. "Usual" is what the same channel's recent videos normally get.</p><div class="scroll"><table><thead><tr><th>Video</th><th class="num">Vs usual</th><th class="num">Views</th><th class="num">Per day</th><th class="num">Subscribers</th><th></th></tr></thead><tbody>${f.slice(0, 100).map((v) => `<tr><td><div class="vid"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><div>${link(v)}<div class="soft small">${esc(v.channel)}, ${ago(v.published)}, ${v.seconds < 60 ? v.seconds + " sec" : Math.round(v.seconds / 60) + " min"}</div></div></div></td><td class="num">${times(v.times)}</td><td class="num">${short(v.views)}</td><td class="num">${short(v.perDay)}</td><td class="num">${short(v.subs)}</td><td><div class="row" style="flex-wrap:nowrap">${saveBtn(v)}<button class="quiet" data-hide="${esc(v.id)}">Not our niche</button></div></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty"><b>No videos match</b>Loosen the filters above.</div>`;
+  $$("#rows [data-save]").forEach((b) => (b.onclick = guard(async () => { await call("/save", { videoId: b.dataset.save }); await load(); rows(); })));
+  $$("#rows [data-hide]").forEach((b) => (b.onclick = guard(async () => { await call("/hide", { videoId: b.dataset.hide }); await load(); rows(); })));
+}
+
+function keywords() {
+  const table = (title, note, list) => `<section><h2>${title}</h2><p class="soft small">${note}</p>${list.length ? `<div class="scroll"><table><thead><tr><th>Words</th><th class="num">Channels</th><th class="num">Typical views</th></tr></thead><tbody>${list.slice(0, 20).map((k) => `<tr><td><button class="quiet" data-look="${esc(k.text)}" title="Look this up">${esc(k.text)}</button></td><td class="num">${k.channels}</td><td class="num">${short(k.views)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="soft">Nothing repeated across channels yet.</p>`}</section>`;
+  $("#main").innerHTML = `<div class="bar"><h1 class="grow">Keywords</h1>${toggle([["short", "Short form"], ["long", "Long form"]], format)}</div><form class="bar" id="look"><input class="grow" id="q" required maxlength="100" aria-label="Keyword" placeholder="Look up a keyword, such as guy best friend"><button class="main" ${S.hasKey ? "" : "disabled"}>Look up</button><span class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 searches left today</span></form>
+    ${S.keywords.filter((k) => (k.format ?? "short") === format).slice(0, 8).map((k) => `<article class="report"><h2>${esc(k.q)}</h2><div class="facts"><span><b>${short(k.medianViews)}</b>typical views</span><span><b>${short(k.perDay)}</b>typical views a day</span><span><b>${Math.round(k.smallShare * 100)}%</b>from channels under 10K</span><span><b>${k.videos}</b>videos checked</span></div>
+      <p>${k.videos < 10 ? "Very few recent videos. Either it's open, or nobody is looking." : k.medianViews >= 20000 && k.smallShare >= 0.3 ? "Good views, and small channels get in. Worth making." : k.medianViews >= 20000 ? "Good views, but mostly from bigger channels. You need a fresh angle." : k.smallShare >= 0.5 ? "Easy to get into, but views are low." : "Low views for the competition. Probably skip it."}</p>
+      ${k.top.slice(0, 3).map((v) => `<div class="small">${link(v)} <span class="soft">${esc(v.channel)}, ${short(v.views)}</span></div>`).join("")}</article>`).join("")}
+    <div class="two">${table("Phrases in breakout titles", "Words that several breakout channels use.", S[format].phrases)}${table("Tags on breakout videos", "Tags shared by several breakout channels.", S[format].tags)}</div>`;
+  const look = async (q) => { await call("/keyword", { q, format }); await refresh(); scrollTo(0, 0); };
+  $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
+  $("#look").onsubmit = guard(async (e) => { e.preventDefault(); await look($("#q").value); });
+  $$("[data-look]").forEach((b) => (b.onclick = guard(() => look(b.dataset.look))));
+}
+
+function channels() {
+  const by = Object.fromEntries(S.videos.map((v) => [v.id, v]));
+  const ideas = Object.values(S.videos.filter((v) => v.breakout && !S.tracked.some((c) => c.id === v.channelId)).reduce((m, v) => { (m[v.channelId] ??= { id: v.channelId, name: v.channel, subs: v.subs, n: 0 }).n++; return m; }, {})).sort((a, b) => b.n - a.n).slice(0, 12);
+  $("#main").innerHTML = `<form class="bar" id="track"><input class="grow" id="handle" required aria-label="Channel" placeholder="@handle or YouTube link"><button class="main" ${S.hasKey ? "" : "disabled"}>Track channel</button></form>
+    ${S.tracked.length ? `<div class="scroll"><table><thead><tr><th>Channel</th><th class="num">Subscribers</th><th class="num">Usual Short</th><th class="num">Usual long video</th><th class="num">Breakouts</th><th>Strongest now</th><th></th></tr></thead><tbody>${S.tracked.map((c) => `<tr><td><a href="https://www.youtube.com/channel/${esc(c.id)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a></td><td class="num">${short(c.subs)}</td><td class="num">${short(c.usualShort)}</td><td class="num">${short(c.usualLong)}</td><td class="num">${c.breakouts}</td><td>${by[c.best] ? link(by[c.best]) : `<span class="soft">After the next run</span>`}</td><td><button class="quiet" data-un="${esc(c.id)}">Remove</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty"><b>No channels tracked</b>Every run checks the latest videos from channels you track.</div>`}
+    ${ideas.length ? `<h2 style="margin-top:30px">Channels with breakouts in your niche</h2><div class="scroll"><table><tbody>${ideas.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${short(c.subs)} subscribers</td><td class="num">${plural(c.n, "breakout")}</td><td class="num"><button data-add="${esc(c.id)}">Track</button></td></tr>`).join("")}</tbody></table></div>` : ""}`;
+  $("#track").onsubmit = guard(async (e) => { e.preventDefault(); await call("/track", { handle: $("#handle").value }); await refresh(); });
+  $$("[data-add]").forEach((b) => (b.onclick = guard(async () => { await call("/track", { handle: b.dataset.add }); await refresh(); })));
+  $$("[data-un]").forEach((b) => (b.onclick = guard(async () => { await call("/track", { remove: b.dataset.un }); await refresh(); })));
+}
+
+function add(start = {}) {
+  const d = $("#dialog");
+  d.innerHTML = `<h2>Save a topic</h2><form><label><span>Topic</span><input class="wide" id="a-title" required maxlength="300" value="${esc(start.title)}"></label><label><span>For</span><select id="a-format"><option value="short">Short form</option><option value="long" ${start.format === "long" ? "selected" : ""}>Long form</option></select></label><label><span>Link, if it came from somewhere</span><input class="wide" id="a-url" type="url" placeholder="Instagram, TikTok, Reddit…"></label><label><span>Your angle</span><textarea id="a-note" rows="3"></textarea></label><div class="row end"><button type="button" id="a-no">Cancel</button><button class="main">Save topic</button></div></form>`;
+  $("#a-no").onclick = () => d.close(); d.showModal();
+  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); await call("/save", { title: $("#a-title").value, url: $("#a-url").value, note: $("#a-note").value, theme: start.theme, format: $("#a-format").value }); d.close(); await refresh(); toast("Saved."); });
+}
+function saved() {
+  const q = (s) => encodeURIComponent(s.theme || s.title);
+  $("#main").innerHTML = `<div class="bar"><h1>Saved for scripts</h1><span class="soft grow">Ask Claude to write from this list.</span>${toggle([["short", "Short form"], ["long", "Long form"]], format)}<button id="own">Add a topic</button></div>` + (S.saved.filter((s) => (s.format ?? "short") === format).map((s) => `<article class="saved" data-id="${s.id}"><h2>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title)}</h2>
+    <p class="soft small">${[s.theme !== s.title && s.theme, s.channel, s.views !== null && short(s.views) + " views", s.times && `${s.times.toFixed(1)}× usual when saved`].filter(Boolean).map(esc).join(", ")}</p>
+    <textarea rows="2" aria-label="Your angle" placeholder="Your angle">${esc(s.note)}</textarea>
+    <div class="row"><select aria-label="Progress">${[["new", "To write"], ["script", "Script written"], ["made", "Video made"]].map(([k, l]) => `<option value="${k}" ${s.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <span class="small soft grow">Look on <a href="https://www.tiktok.com/search?q=${q(s)}" target="_blank" rel="noopener noreferrer">TikTok</a>, <a href="https://www.reddit.com/search/?q=${q(s)}&sort=top&t=month" target="_blank" rel="noopener noreferrer">Reddit</a> or <a href="https://trends.google.com/trends/explore?q=${q(s)}" target="_blank" rel="noopener noreferrer">Google Trends</a></span><button class="quiet" data-rm>Remove</button></div></article>`).join("") || `<div class="empty"><b>Nothing saved yet</b>Save videos and topics you want scripts for.</div>`);
+  $("#own").onclick = () => add({ format });
+  $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
+  $$(".saved").forEach((el) => { const id = el.dataset.id;
+    $("textarea", el).onchange = guard(async (e) => { await call("/saved", { id, note: e.target.value }); await load(); });
+    $("select", el).onchange = guard(async (e) => { await call("/saved", { id, status: e.target.value }); await load(); });
+    $("[data-rm]", el).onclick = guard(async () => { await call("/saved", { id, remove: true }); await refresh(); }); });
+}
+
+function settings() {
+  const s = S.settings;
+  $("#main").innerHTML = `<div class="narrow">${REMOTE ? `<section><h1>This phone</h1><p>Signed in for 30 days. The YouTube key and password can only be changed on your Mac.</p><button id="out">Sign out</button></section>` : `<section><h1>YouTube key</h1>${S.hasKey ? `<p>Your key is saved on this Mac. Used today: ${S.usage.searches} of about 100 searches.</p><button id="drop">Remove key</button>` : `<p>The key is free and lets Slate read public YouTube numbers. It can't see or change your account.</p><ol>
+    <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Google Cloud</a> and create a project called Slate.</li><li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">YouTube Data API v3</a> and press Enable.</li>
+    <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Credentials</a>, press Create credentials, then API key. Limit it to YouTube Data API v3.</li><li>Paste it here.</li></ol>
+    <form id="key" class="row"><input class="grow" type="password" id="k" required autocomplete="off" aria-label="YouTube key"><button class="main">Check and save</button></form>`}</section>
+    <section><h1>Phone access</h1><p>${S.phone ? "On. A new password signs every phone out." : "Off. Choose a password to turn it on. You'll type it on your phone."}</p><form id="pass" class="row"><input hidden autocomplete="username" value="slate"><input class="grow" type="password" id="p" required minlength="12" maxlength="200" autocomplete="new-password" aria-label="${S.phone ? "New password" : "Password"}" placeholder="At least 12 characters"><button class="main">${S.phone ? "Change password" : "Turn on"}</button>${S.phone ? `<button type="button" id="p-off">Turn off</button>` : ""}</form></section>`}
+    <section><h1>What to research</h1><form id="set"><p class="soft">One search per line. Each one uses one of the day's 100 free searches.</p><label><span>Short form searches</span><textarea id="s-q" rows="12">${esc(s.searches.join("\n"))}</textarea></label>
+    <label><span>Long form searches</span><textarea id="s-l" rows="12">${esc(s.longSearches.join("\n"))}</textarea></label>
+    <label><span>Skip titles containing, one per line</span><textarea id="s-x" rows="6">${esc(s.exclude.join("\n"))}</textarea></label>
+    <label><span>Videos from the last</span><select id="s-d">${[14, 30, 60, 90].map((d) => `<option value="${d}" ${d === s.days ? "selected" : ""}>${d} days</option>`).join("")}</select></label>
+    <label class="check"><input type="checkbox" id="s-a" ${s.daily ? "checked" : ""}> Run by itself once a day while Slate is open</label><button class="main">Save settings</button></form></section>${S.hidden ? `<section><h1>Not our niche</h1><p>You have hidden ${plural(S.hidden, "video")}. A second one from the same channel hides the whole channel.</p><button id="back">Bring them back</button></section>` : ""}</div>`;
+  if ($("#out")) $("#out").onclick = guard(async () => { await call("/logout", {}); localStorage.removeItem("slate-login"); signIn(); });
+  if ($("#pass")) $("#pass").onsubmit = guard(async (e) => { e.preventDefault(); await call("/password", { password: $("#p").value }); await refresh(); toast("Password saved."); });
+  if ($("#p-off")) $("#p-off").onclick = guard(async () => { await call("/password", { off: true }); await refresh(); toast("Phone access is off."); });
+  if ($("#drop")) $("#drop").onclick = guard(async () => { await call("/key", { remove: true }); await refresh(); });
+  if ($("#key")) $("#key").onsubmit = guard(async (e) => { e.preventDefault(); await call("/key", { key: $("#k").value }); await refresh(); toast("The key works. You can run research now."); });
+  if ($("#back")) $("#back").onclick = guard(async () => { await call("/hide", { reset: true }); await refresh(); });
+  const lines = (id) => $(id).value.split("\n");
+  $("#set").onsubmit = guard(async (e) => { e.preventDefault(); await call("/settings", { searches: lines("#s-q"), longSearches: lines("#s-l"), exclude: lines("#s-x"), days: $("#s-d").value, daily: $("#s-a").checked }); await refresh(); toast("Saved. The next run uses these."); });
+}
+$("#run").onclick = guard(async () => { if (!S.hasKey) return go("settings"); await call("/run", {}); S.job.running = true; await load(); });
+if (REMOTE && server && !localStorage.getItem("slate-login")) signIn();
+else refresh().catch((e) => { if ($(".login")) return; $("#run").hidden = true; $("#main").innerHTML = `<div class="empty"><b>Slate didn't open</b><p>${esc(e.message)}</p><button id="again">Try again</button></div>`; $("#again").onclick = () => location.reload(); });
