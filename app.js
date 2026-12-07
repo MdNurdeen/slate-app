@@ -2,7 +2,10 @@ const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const VIEWS = ["short", "long", "keywords", "accounts", "saved", "settings"];
 const NAMES = { short: "Short form", long: "Long form" };
-let S, view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "short", timer, tab = "topics", format = "short", current = localStorage.getItem("slate-channel") ?? "";
+// Icons for the phone's tab bar.
+const ICONS = { short: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="m10.5 9.5 4 2.5-4 2.5z"/>', long: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.2 5 2.8-5 2.8z"/>', keywords: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', accounts: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.700 3.500 5.500"/>', saved: '<path d="M6.500 3.500h11v17L12 16.500l-5.500 4z"/>', settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/>' };
+const icon = (v) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[v]}</svg>`;
+let S, loaded = 0, view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "short", timer, tab = "topics", format = "short", current = localStorage.getItem("slate-channel") ?? "";
 const { remote: REMOTE, server } = window.SLATE;
 const filter = { q: "", times: "3", theme: "", sort: "score" };
 
@@ -18,7 +21,7 @@ async function call(path, body) {
 // Away from the Mac, nothing loads until the password is right.
 function signIn() {
   clearTimeout(timer); S = undefined; if ($("#dialog").open) $("#dialog").close();
-  $("#nav").innerHTML = ""; $("#channel").innerHTML = ""; $("#run").hidden = true; $("#status").hidden = true;
+  $("#nav").innerHTML = ""; $("#channel").innerHTML = ""; $("#run").hidden = true; $("#gear").hidden = true; $("#status").hidden = true;
   $("#main").innerHTML = `<form class="login"><h1>Sign in</h1><input hidden autocomplete="username" value="slate"><label><span>Password</span><input class="wide" type="password" id="pw" required maxlength="200" autocomplete="current-password"></label><button class="main">Sign in</button></form>`;
   $(".login").onsubmit = guard(async (e) => { e.preventDefault(); const { token } = await call("/login", { password: $("#pw").value }); localStorage.setItem("slate-login", token); $("#toast").hidden = true; await refresh(); });
 }
@@ -33,15 +36,16 @@ const isSaved = (id) => S.saved.some((s) => s.videoId === id);
 const saveBtn = (v) => `<button data-save="${esc(v.id)}" ${isSaved(v.id) ? "disabled" : ""}>${isSaved(v.id) ? "Saved" : "Save"}</button>`;
 
 async function load() {
-  const was = S?.job.running; S = await call("/state"); current = S.id; chrome(); clearTimeout(timer);
+  const was = S?.job.running; S = await call("/state"); loaded = Date.now(); current = S.id; chrome(); clearTimeout(timer);
   if (S.job.running) timer = setTimeout(guard(load), 1500); else if (was) { render(); toast(S.job.error || (S.job.profile === S.id ? `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.` : `Research finished for ${S.job.name}.`)); }
 }
 async function refresh() { await load(); render(); }
 function chrome() {
   $("#channel").innerHTML = `<select id="pick" aria-label="Channel">${S.channels.map((c) => `<option value="${esc(c.id)}" ${c.id === S.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}<option value="+">Add a channel…</option></select>`;
-  $("#pick").onchange = guard(async (e) => { const id = e.target.value; if (id === "+") { e.target.value = S.id; return addChannel(); } await open(id, view); }); $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").textContent = S.job.running ? "Researching…" : "Run research";
-  $("#nav").innerHTML = VIEWS.map((v) => `<button data-v="${v}" ${v === view ? 'aria-current="page"' : ""}>${NAMES[v] ?? v[0].toUpperCase() + v.slice(1)}${v === "saved" && S.saved.length ? " " + S.saved.length : ""}</button>`).join("");
+  $("#pick").onchange = guard(async (e) => { const id = e.target.value; if (id === "+") { e.target.value = S.id; return addChannel(); } await open(id, view); }); $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").innerHTML = S.job.running ? "Researching…" : "Run<i> research</i>";
+  $("#nav").innerHTML = VIEWS.map((v) => `<button data-v="${v}" ${v === view ? 'aria-current="page"' : ""}>${icon(v)}<span>${NAMES[v]?.replace(" form", "<i> form</i>") ?? v[0].toUpperCase() + v.slice(1)}</span>${v === "saved" && S.saved.length ? ` <b class="count">${S.saved.length}</b>` : ""}</button>`).join("");
   $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.v)));
+  const gear = $("#gear"); gear.hidden = false; gear.innerHTML = icon("settings"); gear.onclick = () => go("settings"); view === "settings" ? gear.setAttribute("aria-current", "page") : gear.removeAttribute("aria-current");
   const st = $("#status"), p = S.lastRun?.problems ?? []; st.hidden = !(S.job.running || S.job.error || p.length);
   st.innerHTML = S.job.running ? `<progress max="1" value="${S.job.done}"></progress>${S.job.profile === S.id ? "" : esc(S.job.name) + ": "}${esc(S.job.text)}` : S.job.error ? esc(S.job.error) : p.length ? `The last run missed ${p.length === 1 ? "one search or channel" : p.length + " searches or channels"}. First problem: ${esc(p[0])}` : "";
 }
@@ -61,7 +65,7 @@ const nothing = () => S.hasKey && !hasNiche() ? `<div class="empty"><b>Slate doe
 const wireEmpty = () => { if ($("#setup")) $("#setup").onclick = () => go("settings"); if ($("#teach")) $("#teach").onclick = () => go("accounts"); };
 
 const toggle = (options, now) => `<div class="toggle" role="group">${options.map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === now}">${l}</button>`).join("")}</div>`;
-const tabs = () => `<div class="bar"><h1>${NAMES[view]}</h1><span class="soft grow">${view === "short" ? "Up to 3 minutes" : "Over 3 minutes"}, last ${S.settings.days} days, updated ${ago(S.lastRun.at)}</span>${toggle([["topics", "Topics"], ["videos", "Videos"]], tab)}</div>`;
+const tabs = () => `<div class="bar head"><h1>${NAMES[view]}</h1><span class="soft grow">${view === "short" ? "Up to 3 minutes" : "Over 3 minutes"}, last ${S.settings.days} days, updated ${ago(S.lastRun.at)}</span>${toggle([["topics", "Topics"], ["videos", "Videos"]], tab)}</div>`;
 const inSection = () => S.videos.filter((v) => v.short === (view === "short"));
 function section() {
   if (!S.lastRun) { $("#main").innerHTML = nothing(); return wireEmpty(); }
@@ -70,10 +74,10 @@ function section() {
 }
 function topics() {
   const by = Object.fromEntries(S.videos.map((v) => [v.id, v]));
-  $("#main").innerHTML = tabs() + (S[view].topics.map((t) => `<article class="topic"><div class="score" title="Out of 100: how strongly it's breaking out, and on how many channels">${t.score}<small>of 100</small></div><div><h2>${esc(t.name)}</h2>
+  $("#main").innerHTML = tabs() + (S[view].topics.map((t) => `<article class="topic ${t.score >= 70 ? "hot" : t.score >= 40 ? "warm" : ""}" style="--score:${t.score}%"><div class="score" title="Out of 100: how strongly it's breaking out, and on how many channels">${t.score}<small>of 100</small></div><div><h2>${esc(t.name)}</h2>
     <p class="soft">${plural(t.breakouts, "breakout")} on ${plural(t.channels, "channel")}, from ${plural(t.seen, "video")} on this topic</p>
-    <ul>${t.examples.slice(0, 3).map((id) => by[id]).map((v) => `<li><span>${link(v)} <span class="soft small">${esc(v.channel)}</span></span><span class="num">${times(v.times)} <span class="soft">${short(v.views)}</span></span></li>`).join("")}</ul>
-    <p class="small">${t.made.length ? `You've made ${t.made.slice(0, 3).map((e) => `${esc(e.title)}${e.views !== null ? ` (${short(e.views)} views)` : ""}`).join(", ")}${t.made.length > 3 ? ` and ${t.made.length - 3} more` : ""}.` : S.knowsPast ? `<span class="up">None of your past episodes match this.</span>` : `<span class="soft">Add your own account to see whether you've covered this.</span>`}</p></div>
+    <ul>${t.examples.slice(0, 3).map((id) => by[id]).map((v) => `<li><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><span>${link(v)} <span class="soft small">${esc(v.channel)}</span></span><span class="num">${times(v.times)} <span class="soft">${short(v.views)}</span></span></li>`).join("")}</ul>
+    <p class="small made">${t.made.length ? `You've made ${t.made.slice(0, 3).map((e) => `${esc(e.title)}${e.views !== null ? ` (${short(e.views)} views)` : ""}`).join(", ")}${t.made.length > 3 ? ` and ${t.made.length - 3} more` : ""}.` : S.knowsPast ? `<span class="up">None of your past episodes match this.</span>` : `<span class="soft">Add your own account to see whether you've covered this.</span>`}</p></div>
     <div class="row" style="align-self:start"><button data-see="${esc(t.name)}">See videos</button><button data-topic="${esc(t.name)}">Save topic</button></div></article>`).join("") || `<div class="empty"><b>Nothing is breaking out</b>Try a longer period or more searches in Settings.</div>`);
   $$("[data-see]").forEach((b) => (b.onclick = () => { Object.assign(filter, { theme: b.dataset.see, q: "", times: "3" }); tab = "videos"; render(); scrollTo(0, 0); }));
   $$("[data-topic]").forEach((b) => (b.onclick = () => add({ title: b.dataset.topic, theme: b.dataset.topic, format: view })));
@@ -81,7 +85,7 @@ function topics() {
 
 function videos() {
   const opt = (o, v) => o.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("");
-  $("#main").innerHTML = tabs() + `<div class="bar"><input class="grow" data-f="q" aria-label="Filter by words" placeholder="Filter by title or channel" value="${esc(filter.q)}">
+  $("#main").innerHTML = tabs() + `<div class="bar filters"><input class="grow" type="search" data-f="q" aria-label="Filter by words" placeholder="Filter by title or channel" value="${esc(filter.q)}">
     <select data-f="times" aria-label="Times usual views">${opt([["0", "All videos"], ["3", "3× usual or more"], ["10", "10× usual or more"]], filter.times)}</select>
     <select data-f="theme" aria-label="Topic">${opt([["", "Any topic"], ...[...new Set(inSection().map((v) => v.theme).filter(Boolean))].sort().map((t) => [t, t])], filter.theme)}</select>
     <select data-f="sort" aria-label="Sort">${opt([["score", "Strongest first"], ["times", "Most above usual"], ["perDay", "Fastest"], ["views", "Most views"], ["published", "Newest"]], filter.sort)}</select></div><div id="rows"></div>`;
@@ -121,12 +125,12 @@ function accounts() {
   $("#main").innerHTML = `<section class="block"><h1>Your accounts</h1>${mine("youtube")}${mine("instagram")}</section>
     <section class="block"><h1>Reference accounts</h1><p class="soft">Accounts in the niche that Slate should learn from and keep checking.</p>
     <form class="bar" id="track"><select id="site" aria-label="Where">${Object.entries(SITES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><input class="grow" id="handle" required aria-label="Username" placeholder="@username or link"><button class="main">Add</button></form>
-    ${S.tracked.length ? `<div class="scroll"><table><thead><tr><th>YouTube</th><th class="num">Subscribers</th><th class="num">Usual Short</th><th class="num">Usual long video</th><th class="num">Breakouts</th><th>Strongest now</th><th></th></tr></thead><tbody>${S.tracked.map((c) => `<tr><td>${out(profileUrl("youtube", c), c.name)}</td><td class="num">${short(c.subs)}</td><td class="num">${short(c.usualShort)}</td><td class="num">${short(c.usualLong)}</td><td class="num">${c.breakouts}</td><td>${by[c.best] ? link(by[c.best]) : `<span class="soft">${S.lastRun ? "Nothing standing out" : "After the next run"}</span>`}</td><td><button class="quiet" data-un="${esc(c.id)}">Remove</button></td></tr>`).join("")}</tbody></table></div>` : ""}
-    ${S.social.length ? `<div class="scroll"><table><thead><tr><th>Instagram and TikTok</th><th class="num">Followers</th><th></th><th></th></tr></thead><tbody>${S.social.map((a) => `<tr><td>${out(profileUrl(a.platform, a), "@" + a.username)} <span class="soft small">${SITES[a.platform]}</span></td><td class="num">${short(a.followers)}</td><td class="soft small">${state(a)}</td><td class="num"><button class="quiet" data-un="${esc(a.id)}">Remove</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${S.tracked.length ? `<div class="scroll"><table class="cards"><thead><tr><th>YouTube</th><th class="num">Subscribers</th><th class="num">Usual Short</th><th class="num">Usual long video</th><th class="num">Breakouts</th><th>Strongest now</th><th></th></tr></thead><tbody>${S.tracked.map((c) => `<tr><td>${out(profileUrl("youtube", c), c.name)}</td><td class="num" data-l="subscribers">${short(c.subs)}</td><td class="num" data-l="usual Short">${short(c.usualShort)}</td><td class="num" data-l="usual long">${short(c.usualLong)}</td><td class="num" data-l="breakouts">${c.breakouts}</td><td class="full">${by[c.best] ? link(by[c.best]) : `<span class="soft">${S.lastRun ? "Nothing standing out" : "After the next run"}</span>`}</td><td class="act"><button class="quiet" data-un="${esc(c.id)}">Remove</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${S.social.length ? `<div class="scroll"><table class="cards"><thead><tr><th>Instagram and TikTok</th><th class="num">Followers</th><th></th><th></th></tr></thead><tbody>${S.social.map((a) => `<tr><td>${out(profileUrl(a.platform, a), "@" + a.username)} <span class="soft small">${SITES[a.platform]}</span></td><td class="num" data-l="${a.followers === null ? "" : "followers"}">${short(a.followers)}</td><td class="soft small full">${state(a)}</td><td class="num act"><button class="quiet" data-un="${esc(a.id)}">Remove</button></td></tr>`).join("")}</tbody></table></div>` : ""}
     ${any ? "" : `<div class="empty"><b>No reference accounts yet</b>Three to five accounts give Slate a good picture.</div>`}</section>
     ${S.canLearn ? `<section class="block teach"><div class="grow"><h2>${hasNiche() ? "Adjust the searches from these accounts" : "Work out the niche"}</h2><p class="soft">${hasNiche() && S.newSources ? "Some of these accounts haven't been used yet. " : ""}Slate reads their recent posts and suggests what to search for. You check it before anything changes.</p></div><button class="main" id="learn">${hasNiche() ? "Suggest searches" : "Work out the niche"}</button></section>` : ""}
     ${S.standouts.length ? `<section class="block"><h2>Standing out on Instagram</h2><p class="soft small">Posts from your reference accounts that got at least twice what the same account usually gets.</p>${S.standouts.map((p, i) => `<div class="post"><div class="grow">${out(p.url, p.text.split("\n")[0].slice(0, 110) || "Post without a caption")}<div class="soft small">@${esc(p.username)}, ${ago(p.published)}</div></div><span class="num">${times(p.times)} <span class="soft">${short(p.count)} ${p.kind}</span></span><button data-post="${i}" ${S.saved.some((x) => x.url === p.url) ? "disabled" : ""}>${S.saved.some((x) => x.url === p.url) ? "Saved" : "Save"}</button></div>`).join("")}</section>` : ""}
-    ${ideas.length ? `<section class="block"><h2>YouTube channels with breakouts in your niche</h2><div class="scroll"><table><tbody>${ideas.map((c) => `<tr><td>${out(profileUrl("youtube", c), c.name)}</td><td class="num">${short(c.subs)} subscribers</td><td class="num">${plural(c.n, "breakout")}</td><td class="num"><button data-add="${esc(c.id)}">Add</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
+    ${ideas.length ? `<section class="block"><h2>YouTube channels with breakouts in your niche</h2><div class="scroll"><table class="cards"><tbody>${ideas.map((c) => `<tr><td>${out(profileUrl("youtube", c), c.name)}</td><td class="num">${short(c.subs)} subscribers</td><td class="num">${plural(c.n, "breakout")}</td><td class="num act"><button data-add="${esc(c.id)}">Add</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
   const act = (path, body) => guard(async (e) => { e.preventDefault(); await call(path, body()); await refresh(); });
   $("#track").onsubmit = act("/track", () => ({ platform: $("#site").value, handle: $("#handle").value }));
   $$("[data-own]").forEach((f) => (f.onsubmit = act("/own", () => ({ platform: f.dataset.own, handle: $("input", f).value }))));
@@ -197,5 +201,9 @@ function settings() {
   $("#set").onsubmit = guard(async (e) => { e.preventDefault(); await call("/settings", { words: lines("#s-w"), topics: lines("#s-t"), searches: lines("#s-q"), longSearches: lines("#s-l"), exclude: lines("#s-x"), days: $("#s-d").value, daily: $("#s-a").checked }); await refresh(); toast("Saved. The next run uses these."); });
 }
 $("#run").onclick = guard(async () => { if (!S.hasKey) return go("settings"); if (!hasNiche()) return go("accounts"); await call("/run", {}); S.job.running = true; await load(); });
+// The phone's back gesture moves between sections.
+addEventListener("hashchange", () => { const v = location.hash.slice(1); if (S && v !== view && VIEWS.includes(v)) go(v); });
+// Coming back to a page left open on a phone shows fresh numbers, unless something is being typed.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S && Date.now() - loaded > 60000 && view !== "settings" && !$("#dialog").open && !document.activeElement?.matches("input,textarea,select")) guard(refresh)(); });
 if (REMOTE && server && !localStorage.getItem("slate-login")) signIn();
 else refresh().catch((e) => { if ($(".login")) return; $("#run").hidden = true; $("#main").innerHTML = `<div class="empty"><b>Slate didn't open</b><p>${esc(e.message)}</p><button id="again">Try again</button></div>`; $("#again").onclick = () => location.reload(); });
