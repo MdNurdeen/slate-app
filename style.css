@@ -101,3 +101,4 @@ button:disabled:has(.spin) { opacity:1; } @media (prefers-reduced-motion:reduce)
 /* The research screen has its own progress, so the strip at the top would only repeat it. */
 body:has(main .working) #status { display:none; }
 .hint { display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; margin-top:10px; padding:14px 16px; border-radius:10px; background:var(--tint); } .hint p { flex:1; min-width:220px; margin:0; }
+.choices { display:grid; gap:10px; margin:16px 0; } .choices button { white-space:normal; overflow-wrap:anywhere; }
