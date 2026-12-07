@@ -41,6 +41,12 @@ async function signIn(mode = invite ? "join" : "login", said = "") {
     localStorage.setItem("slate-login", got.token); localStorage.removeItem("slate-channel"); current = ""; view = "short"; note.hidden = true; await refresh();
   });
 }
+// Every box opens in #dialog. Behind it is #veil, the dark area: tapping that closes the box, unless it would lose something typed or a suggestion that used searches.
+{
+  const shade = $("#shade"), box = $("#dialog");
+  Object.defineProperties(box, { open: { get: () => shade.open }, close: { value: () => shade.close() }, showModal: { value: () => { shade.showModal(); ($("input:not([readonly])", box) ?? box).focus(); } } });
+  $("#veil").onclick = () => { if ($("#g-no") || $$("input,textarea", box).some((x) => x.value !== x.defaultValue)) toast("Tap Cancel to close this, so you don't lose it by accident."); else box.close(); };
+}
 // Kept by name, because a form that opens while a message is showing inside it would otherwise throw the message box away.
 const note = $("#toast");
 function toast(t, undo) { ($("#dialog").open ? $("#dialog") : document.body).append(note); note.textContent = t; note.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { note.hidden = true; document.body.append(note); }, undo ? 8000 : 5000);
@@ -281,13 +287,6 @@ function settings() {
   $("#set").onsubmit = guard(async (e) => { e.preventDefault(); await call("/settings", { words: lines("#s-w"), topics: lines("#s-t"), searches: lines("#s-q"), longSearches: lines("#s-l"), exclude: lines("#s-x"), days: $("#s-d").value, daily: $("#s-a").checked }); await refresh(); toast("Saved. The next run uses these."); });
 }
 $("#run").onclick = guard(async () => { if (!S.hasKey) return go("settings"); if (!hasNiche()) return go("accounts"); await call("/run", {}); S.job.running = true; await load(); });
-// Tapping outside a box closes it, unless that would lose something typed or a suggestion that used searches.
-{
-  const d = $("#dialog"), outside = (e) => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
-  let began = false;
-  d.addEventListener("pointerdown", (e) => { began = outside(e); });
-  d.addEventListener("click", (e) => { if (began && outside(e) && !$("#g-no") && !$$("input,textarea", d).some((x) => x.value !== x.defaultValue)) d.close(); });
-}
 // The phone's back gesture moves between sections.
 addEventListener("hashchange", () => { if (REMOTE && inviteIn(location.hash)) { invite = inviteIn(location.hash); history.replaceState(null, "", location.pathname + location.search); return signIn(); } const v = location.hash.slice(1); if (S && v !== view && VIEWS.includes(v)) go(v); });
 // Coming back to a page left open on a phone shows fresh numbers, unless something is being typed.
