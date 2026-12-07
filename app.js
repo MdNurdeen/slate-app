@@ -22,7 +22,7 @@ async function call(path, body) {
 function signIn() {
   clearTimeout(timer); S = undefined; if ($("#dialog").open) $("#dialog").close();
   $("#nav").innerHTML = ""; $("#channel").innerHTML = ""; $("#run").hidden = true; $("#gear").hidden = true; $("#status").hidden = true;
-  $("#main").innerHTML = `<form class="login"><h1>Sign in</h1><input hidden autocomplete="username" value="slate"><label><span>Password</span><input class="wide" type="password" id="pw" required maxlength="200" autocomplete="current-password"></label><button class="main">Sign in</button></form>`;
+  $("#main").innerHTML = `<form class="login"><img src="icon.png" alt="" width="64" height="64"><h1>Sign in to Slate</h1><input hidden autocomplete="username" value="slate"><label><span>Password</span><input class="wide" type="password" id="pw" required maxlength="200" autocomplete="current-password"></label><button class="main">Sign in</button></form>`;
   $(".login").onsubmit = guard(async (e) => { e.preventDefault(); const { token } = await call("/login", { password: $("#pw").value }); localStorage.setItem("slate-login", token); $("#toast").hidden = true; await refresh(); });
 }
 function toast(t) { const el = $("#toast"); ($("#dialog").open ? $("#dialog") : document.body).append(el); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; document.body.append(el); }, 5000); }
