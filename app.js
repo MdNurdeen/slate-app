@@ -5,6 +5,9 @@ const NAMES = { short: "Short form", long: "Long form" };
 // Icons for the phone's tab bar.
 const ICONS = { short: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="m10.5 9.5 4 2.5-4 2.5z"/>', long: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.2 5 2.8-5 2.8z"/>', keywords: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', accounts: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.700 3.500 5.500"/>', saved: '<path d="M6.500 3.500h11v17L12 16.500l-5.500 4z"/>', settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/>', out: '<path d="M14 4H6.500A1.500 1.500 0 0 0 5 5.500v13A1.500 1.500 0 0 0 6.500 20H14M10 12h10M16.500 8.500 20 12l-3.500 3.500"/>' };
 const icon = (v) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[v]}</svg>`;
+// An invite link carries its code after the #, which a browser never sends on. It's taken out of the address at once.
+const inviteIn = (t) => /(?:#join=|^)([\w-]{43})\s*$/.exec(t.trim())?.[1] ?? "";
+let invite = inviteIn(location.hash); if (invite) history.replaceState(null, "", location.pathname + location.search);
 let S, loaded = 0, view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "short", timer, tab = "topics", format = "short", current = localStorage.getItem("slate-channel") ?? "";
 const { remote: REMOTE, server } = window.SLATE;
 const filter = { q: "", times: "3", theme: "", sort: "score" };
@@ -15,15 +18,28 @@ async function call(path, body) {
   const down = () => { throw new Error(REMOTE ? "Can't reach your Mac. Check that it's awake, online and running Slate." : "Slate isn't running. Start it again, then reload."); };
   const r = await fetch(`${server}/api${path}${current ? "?channel=" + encodeURIComponent(current) : ""}`, { headers, ...(body && { method: "POST", body: JSON.stringify(body) }) }).catch(down);
   const data = await r.json().catch(down);
-  if (r.status === 401) { localStorage.removeItem("slate-login"); signIn(); }
+  if (r.status === 401) { localStorage.removeItem("slate-login"); signIn("login"); }
   if (!r.ok) throw new Error(data.error); return data;
 }
-// Away from the Mac, nothing loads until the password is right.
-function signIn() {
+// Away from the Mac, nothing loads until someone logs in. New people come in with an invite.
+const field = (id, label, more) => `<label><span>${label}</span><input class="wide" id="${id}" ${more}></label>`;
+const PASS = 'type="password" required minlength="12" maxlength="200" autocomplete="new-password" placeholder="At least 12 characters"';
+async function signIn(mode = invite ? "join" : "login", said = "") {
   clearTimeout(timer); S = undefined; if ($("#dialog").open) $("#dialog").close();
-  $("#nav").innerHTML = ""; $("#channel").innerHTML = ""; $("#run").hidden = true; $("#me").hidden = true; $("#status").hidden = true;
-  $("#main").innerHTML = `<form class="login"><h1><span class="logo big" role="img" aria-label="Slate"><i>S</i><i>l</i><i>a</i><i>t</i><i>e</i></span></h1><p class="soft">Sign in to see what's breaking out.</p><input hidden autocomplete="username" value="slate"><label><span>Password</span><input class="wide" type="password" id="pw" required maxlength="200" autocomplete="current-password"></label><button class="main">Sign in</button></form>`;
-  $(".login").onsubmit = guard(async (e) => { e.preventDefault(); const { token } = await call("/login", { password: $("#pw").value }); localStorage.setItem("slate-login", token); note.hidden = true; await refresh(); });
+  $("#nav").innerHTML = ""; $("#channel").innerHTML = ""; $("#run").hidden = true; $("#me").hidden = true; $("#status").hidden = true; document.body.classList.remove("busy");
+  let guest = { name: "", email: "", reset: false };
+  if (mode === "join" && invite) try { guest = await call("/invited", { invite }); } catch (e) { if (/invite/.test(e.message)) invite = ""; said = e.message; }
+  const name = `<h1><span class="logo big" role="img" aria-label="Slate"><i>S</i><i>l</i><i>a</i><i>t</i><i>e</i></span></h1>`, email = (v = "") => field("em", "Email", `type="email" required maxlength="200" autocomplete="username" value="${esc(v)}"`), tabs = toggle([["login", "Log in"], ["join", "Create account"]], mode);
+  $("#main").innerHTML = `<form class="login">${name}${guest.reset ? `<p class="soft">Choose a new password for ${esc(guest.email)}.</p><input hidden autocomplete="username" value="${esc(guest.email)}">${field("pw", "New password", PASS)}<button class="main">Save and log in</button>`
+    : mode === "login" ? `<p class="soft">Find out what's breaking out in your niche.</p>${tabs}${email()}${field("pw", "Password", 'type="password" required maxlength="200" autocomplete="current-password"')}<button class="main">Log in</button><p class="soft small">Forgot your password? Ask the person who invited you for a new link.</p>`
+    : `<p class="soft">Find out what's breaking out in your niche.</p>${tabs}${said ? `<p class="said">${esc(said)}</p>` : ""}${invite ? "" : field("inv", "Invite link", 'required maxlength="300" autocomplete="off" placeholder="Paste the link you were sent"')}${field("nm", "Your name", `required maxlength="60" autocomplete="name" value="${esc(guest.name)}"`)}${email()}${field("pw", "Password", PASS)}<button class="main">Create account</button><p class="soft small">Your research is private to your account. It's kept on the computer that runs Slate, and the person who invited you can remove your account.</p>`}</form>`;
+  $$(".login [data-t]").forEach((b) => (b.onclick = () => signIn(b.dataset.t)));
+  $(".login").onsubmit = guard(async (e) => {
+    e.preventDefault(); const password = $("#pw").value; let got;
+    if (mode === "login") got = await call("/login", { email: $("#em").value, password });
+    else { const code = invite || inviteIn($("#inv").value); if (!code) throw new Error("That isn't an invite link. Copy the whole link you were sent."); got = await call("/join", { invite: code, password, ...(!guest.reset && { name: $("#nm").value, email: $("#em").value }) }); invite = ""; }
+    localStorage.setItem("slate-login", got.token); localStorage.removeItem("slate-channel"); current = ""; view = "short"; note.hidden = true; await refresh();
+  });
 }
 // Kept by name, because a form that opens while a message is showing inside it would otherwise throw the message box away.
 const note = $("#toast");
@@ -48,7 +64,7 @@ async function load() {
 async function refresh() { await load(); render(); }
 function chrome() {
   $("#channel").innerHTML = `<button id="pick" aria-haspopup="dialog" title="Switch channel"><span>${esc(S.channel)}</span></button>`; $("#pick").onclick = menu;
-  const me = $("#me"); me.hidden = false; me.textContent = initial(S.channel); me.onclick = menu;
+  const me = $("#me"); me.hidden = false; me.textContent = initial(S.me.name || S.me.email || S.channel); me.onclick = menu;
   document.body.classList.toggle("busy", S.job.running); $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").innerHTML = S.job.running ? "Researching…" : "Run<i> research</i>";
   $("#nav").innerHTML = VIEWS.map((v) => `<button data-v="${v}" ${v === view ? 'aria-current="page"' : ""}>${icon(v)}<span>${NAMES[v]?.replace(" form", "<i> form</i>") ?? (v === "accounts" ? "Niche" : v[0].toUpperCase() + v.slice(1))}</span>${v === "saved" && S.saved.length ? ` <b class="count">${S.saved.length}</b>` : ""}</button>`).join("");
   $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.v)));
@@ -60,14 +76,30 @@ const initial = (name) => ([...name.replace(/[^\p{L}\p{N}]/gu, "")][0] ?? "S").t
 // The profile menu: switch channel, open Settings, sign out.
 function menu() {
   const d = $("#dialog");
-  d.innerHTML = `<div class="menu"><div class="bar"><h2 class="grow">Your channels</h2><button class="quiet" id="m-no">Close</button></div>${S.channels.map((c) => `<button data-c="${esc(c.id)}" ${c.id === S.id ? 'aria-current="true"' : ""}><i class="face">${esc(initial(c.name))}</i><span>${esc(c.name)}</span></button>`).join("")}<button id="m-add"><i class="face">+</i><span>Add a channel or niche</span></button><hr>
-    <button id="m-set"><i class="face">${icon("settings")}</i><span>Settings</span></button>${REMOTE ? `<button id="m-out"><i class="face">${icon("out")}</i><span>Sign out</span></button>` : ""}<p class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 YouTube searches left today</p></div>`;
+  d.innerHTML = `<div class="menu"><div class="bar"><div class="grow"><h2>${esc(S.me.name || "Your channels")}</h2>${S.me.name ? `<span class="soft small">${esc(S.me.email)}</span>` : ""}</div><button class="quiet" id="m-no">Close</button></div>${S.channels.map((c) => `<button data-c="${esc(c.id)}" ${c.id === S.id ? 'aria-current="true"' : ""}><i class="face">${esc(initial(c.name))}</i><span>${esc(c.name)}</span></button>`).join("")}<button id="m-add"><i class="face">+</i><span>Add a channel or niche</span></button><hr>
+    ${S.me.owner ? `<button id="m-ppl"><i class="face">${icon("accounts")}</i><span>People and invites</span></button>` : ""}<button id="m-set"><i class="face">${icon("settings")}</i><span>Settings</span></button>${REMOTE ? `<button id="m-out"><i class="face">${icon("out")}</i><span>Sign out</span></button>` : ""}<p class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 YouTube searches left today</p></div>`;
   $("#m-no").onclick = () => d.close(); if (!d.open) d.showModal(); d.focus();
   $$("[data-c]", d).forEach((b) => (b.onclick = guard(async () => { if (b.dataset.c !== S.id) await open(b.dataset.c, view); d.close(); })));
   $("#m-add").onclick = () => { d.close(); addChannel(); }; $("#m-set").onclick = () => { d.close(); go("settings"); };
+  if ($("#m-ppl")) $("#m-ppl").onclick = guard(() => peopleBox());
   if ($("#m-out")) $("#m-out").onclick = guard(signOut);
 }
-async function signOut() { await call("/logout", {}); localStorage.removeItem("slate-login"); signIn(); }
+// The owner invites people here. Each gets a Slate of their own; the owner sees who they are, not what they research.
+async function peopleBox(made) {
+  const d = $("#dialog"), { people, invites } = await call("/people"), left = (t) => plural(Math.max(1, Math.ceil((t - Date.now()) / 864e5)), "day");
+  d.innerHTML = `<div class="bar"><h2 class="grow">People and invites</h2><button class="quiet" id="i-no">Close</button></div><p class="soft">Everyone you invite gets their own private Slate, with their own channels and YouTube key. They can't see yours.</p>
+    ${made ? `<div class="made-link"><b>${made.reset ? `New password link for ${esc(made.name)}` : "Invite link"}</b><input class="wide" readonly value="${esc(made.link)}" aria-label="Link"><div class="row"><button class="main" id="i-copy">${navigator.share ? "Share link" : "Copy link"}</button><span class="soft small">Works once, for 7 days. Send it only to that person.</span></div></div>` : S.phone ? `<form id="i-new" class="row"><input class="grow" id="i-name" required maxlength="60" aria-label="Their name" placeholder="Their name"><button class="main">Create invite</button></form>` : `<p>Turn on phone access in Settings first, so invited people can get in.</p>`}
+    ${people.map((p) => `<div class="who"><i class="face">${esc(initial(p.name))}</i><div class="grow"><b>${esc(p.name)}</b><div class="soft small">${esc(p.email)}, joined ${ago(p.joined)}</div></div><button class="quiet" data-reset="${esc(p.id)}">New password</button><button class="quiet" data-away="${esc(p.id)}">Remove</button></div>`).join("")}
+    ${invites.filter((i) => !i.person).map((i) => `<div class="who"><i class="face">?</i><div class="grow"><b>${esc(i.name || "Invite")}</b><div class="soft small">Not used yet, ${left(i.until)} left</div></div><button class="quiet" data-cancel="${esc(i.id)}">Cancel invite</button></div>`).join("")}${people.length + invites.length ? "" : `<p class="soft small">Nobody else has an account yet.</p>`}`;
+  if (!d.open) d.showModal(); d.focus(); $("#i-no").onclick = () => d.close();
+  if ($("#i-new")) $("#i-new").onsubmit = guard(async (e) => { e.preventDefault(); await peopleBox(await call("/invite", { name: $("#i-name").value })); });
+  if ($("#i-copy")) $("#i-copy").onclick = guard(async () => { if (navigator.share) await navigator.share({ url: made.link }).catch((e) => { if (e.name !== "AbortError") throw new Error("Couldn't share it. Copy the link from the box instead."); }); else { await navigator.clipboard.writeText(made.link); toast("Link copied."); } });
+  const nameOf = (id) => people.find((p) => p.id === id).name;
+  $$("[data-reset]", d).forEach((b) => (b.onclick = guard(async () => peopleBox({ ...(await call("/invite", { person: b.dataset.reset })), reset: true, name: nameOf(b.dataset.reset) }))));
+  $$("[data-cancel]", d).forEach((b) => (b.onclick = guard(async () => { await call("/uninvite", { id: b.dataset.cancel }); await peopleBox(); })));
+  $$("[data-away]", d).forEach((b) => (b.onclick = guard(async () => { if (!confirm(`Remove ${nameOf(b.dataset.away)}? This deletes their account and everything they've saved. It can't be undone.`)) return; await call("/person", { remove: b.dataset.away }); await peopleBox(); })));
+}
+async function signOut() { await call("/logout", {}); localStorage.removeItem("slate-login"); localStorage.removeItem("slate-channel"); current = ""; signIn("login"); }
 const EXAMPLE = "Example: Budgeting and saving money for students in Canada, first credit cards, paying off debt. No crypto or stock trading.";
 function addChannel() {
   const d = $("#dialog");
@@ -80,8 +112,12 @@ function render() {
   ({ short: section, long: section, keywords, accounts, saved, settings })[view]();
 }
 const hasNiche = () => S.settings.searches.length + S.settings.longSearches.length > 0;
-const nothing = () => S.hasKey && !hasNiche() ? `<div class="empty"><b>Slate doesn't know this channel's niche yet</b><p>Describe what you're looking for, or add accounts that make that kind of video.</p><button class="main" id="teach">Set the niche</button></div>` : `<div class="empty"><b>${S.hasKey ? "No research yet" : "Slate needs a free YouTube key"}</b>${S.hasKey ? "Run research takes a few minutes the first time." : `<p>It takes about five minutes to set up, once.</p><button class="main" id="setup">Set it up</button>`}</div>`;
-const wireEmpty = () => { if ($("#setup")) $("#setup").onclick = () => go("settings"); if ($("#teach")) $("#teach").onclick = () => go("accounts"); };
+// What's left to do before the first results.
+const nothing = () => {
+  const steps = [["Add your free YouTube key", REMOTE && S.me.owner ? "Do this in Settings on your Mac." : "It takes about five minutes, once. Slate shows you how.", S.hasKey, "Add the key", "settings"], ["Say what you're looking for", "Describe your niche in your own words, or add accounts that make that kind of video.", hasNiche(), "Set the niche", "accounts"], ["Run research", "The first run takes a few minutes.", false, "Run research", ""]], now = steps.findIndex((x) => !x[2]);
+  return `<div class="start"><h1>${steps[0][2] && steps[1][2] ? "Ready to go" : "Get started"}</h1>${steps.map(([title, text, done, label, to], i) => `<div class="step ${done ? "done" : i === now ? "now" : ""}"><i class="face">${done ? "✓" : i + 1}</i><div><b>${title}</b><p class="soft">${text}</p>${i === now ? `<button class="main" data-go="${to}" ${S.job.running ? "disabled" : ""}>${label}</button>` : ""}</div></div>`).join("")}</div>`;
+};
+const wireEmpty = () => $$("[data-go]").forEach((b) => (b.onclick = () => (b.dataset.go ? go(b.dataset.go) : $("#run").click())));
 
 const toggle = (options, now) => `<div class="toggle" role="group">${options.map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === now}">${l}</button>`).join("")}</div>`;
 const tabs = () => `<div class="bar head"><h1>${NAMES[view]}</h1><span class="soft grow">${view === "short" ? "Up to 3 minutes" : "Over 3 minutes"}, last ${S.settings.days} days, updated ${ago(S.lastRun.at)}</span>${toggle([["topics", "Topics"], ["videos", "Videos"]], tab)}</div>`;
@@ -196,21 +232,25 @@ function saved() {
 }
 
 function settings() {
-  const s = S.settings;
-  $("#main").innerHTML = `<div class="narrow">${REMOTE ? `<section><h1>This phone</h1><p>Signed in for 30 days. The YouTube key and password can only be changed on your Mac.</p><button id="out">Sign out</button></section>` : `<section><h1>YouTube key</h1>${S.hasKey ? `<p>Your key is saved on this Mac. Used today: ${S.usage.searches} of about 100 searches.</p><button id="drop">Remove key</button>` : `<p>The key is free and lets Slate read public YouTube numbers. It can't see or change your account.</p><ol>
+  const s = S.settings, mine = !REMOTE || !S.me.owner; // the owner's keys can only be changed on the Mac
+  $("#main").innerHTML = `<div class="narrow"><section><h1>Your account</h1><form id="acct">${field("u-n", "Name", `required maxlength="60" autocomplete="name" value="${esc(S.me.name)}"`)}${field("u-e", "Email you log in with", `type="email" required maxlength="200" autocomplete="email" value="${esc(S.me.email)}"`)}${REMOTE ? `${S.me.owner ? "" : field("u-p", "New password, if you want to change it", PASS.replace(" required", ""))}${field("u-c", `Current password, needed to change your email${S.me.owner ? "" : " or password"}`, 'type="password" maxlength="200" autocomplete="current-password"')}` : ""}<div class="row"><button class="main">Save account</button>${REMOTE ? `<button type="button" id="out">Sign out</button>` : ""}</div></form>${REMOTE && S.me.owner ? `<p class="soft small">Your password, YouTube key and Instagram connection can only be changed on your Mac.</p>` : ""}</section>
+    ${mine ? `<section><h1>YouTube key</h1>${S.hasKey ? `<p>Your key is saved and encrypted. Used today: ${S.usage.searches} of about 100 searches.</p><button id="drop">Remove key</button>` : `<p>The key is free and lets Slate read public YouTube numbers. It can't see or change your account.</p><ol>
     <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Google Cloud</a> and create a project called Slate.</li><li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">YouTube Data API v3</a> and press Enable.</li>
     <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Credentials</a>, press Create credentials, then API key. Limit it to YouTube Data API v3.</li><li>Paste it here.</li></ol>
-    <form id="key" class="row"><input class="grow" type="password" id="k" required autocomplete="off" aria-label="YouTube key"><button class="main">Check and save</button></form>`}</section>
-    <section><h1>Phone access</h1><p>${S.phone ? "On. A new password signs every phone out." : "Off. Choose a password to turn it on. You'll type it on your phone."}</p><form id="pass" class="row"><input hidden autocomplete="username" value="slate"><input class="grow" type="password" id="p" required minlength="12" maxlength="200" autocomplete="new-password" aria-label="${S.phone ? "New password" : "Password"}" placeholder="At least 12 characters"><button class="main">${S.phone ? "Change password" : "Turn on"}</button>${S.phone ? `<button type="button" id="p-off">Turn off</button>` : ""}</form></section>`}
-    ${REMOTE ? "" : `<section><h1>Instagram</h1>${S.instagram.length ? `<p>Connected through @${esc(S.instagram[0])}. Slate can read business and creator accounts by username.</p><button id="ig-off">Disconnect</button>` : `<p>This lets Slate read the Instagram accounts you add. You need your own Instagram business or creator account, linked to a Facebook Page.</p><ol>
+    <form id="key" class="row"><input class="grow" type="password" id="k" required autocomplete="off" aria-label="YouTube key"><button class="main">Check and save</button></form>`}</section>` : ""}
+    ${REMOTE ? "" : `<section><h1>Phone access</h1><p>${S.phone ? "On. Log in on your phone with your email and this password. A new password signs your phones out. Turning it off also closes Slate to everyone you've invited." : "Off. Choose a password to turn it on. You'll type it on your phone."}</p><form id="pass" class="row"><input hidden autocomplete="username" value="slate"><input class="grow" type="password" id="p" required minlength="12" maxlength="200" autocomplete="new-password" aria-label="${S.phone ? "New password" : "Password"}" placeholder="At least 12 characters"><button class="main">${S.phone ? "Change password" : "Turn on"}</button>${S.phone ? `<button type="button" id="p-off">Turn off</button>` : ""}</form></section>`}
+    ${!mine ? "" : `<section><h1>Instagram</h1>${S.instagram.length ? `<p>Connected through @${esc(S.instagram[0])}. Slate can read business and creator accounts by username.</p><button id="ig-off">Disconnect</button>` : `<p>This lets Slate read the Instagram accounts you add. You need your own Instagram business or creator account, linked to a Facebook Page.</p><ol>
     <li>Open ${out("https://developers.facebook.com/apps/", "Meta for Developers")} and create an app that manages Instagram through Facebook Login.</li><li>Open the ${out("https://developers.facebook.com/tools/explorer/", "Graph API Explorer")}, pick the app and add these permissions: instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement. Generate a token.</li>
     <li>Open the token in the ${out("https://developers.facebook.com/tools/debug/accesstoken/", "Access Token Tool")} and press Extend Access Token, so it doesn't stop after an hour.</li><li>Paste the extended token here.</li></ol><form id="ig" class="row"><input class="grow" type="password" id="ig-t" required autocomplete="off" aria-label="Facebook token"><button class="main">Check and save</button></form>`}</section>`}
+    <section><h1>Channel name</h1><form id="name" class="row"><input class="grow" id="n-n" required maxlength="60" aria-label="Channel name" value="${esc(S.channel)}"><button>Rename</button></form></section>
     <section><h1>What to research for ${esc(S.channel)}</h1><form id="set"><p class="soft">One search per line. Each one uses one of the day's 100 free searches, shared by all your channels.</p>${S.niche ? `<label><span>Niche words. Put the most telling ones in the first eight lines.</span><textarea id="s-w" rows="8">${esc(S.niche.words.join("\n"))}</textarea></label><label><span>Topics to group videos by</span><textarea id="s-t" rows="8">${esc(S.niche.topics.join("\n"))}</textarea></label>` : ""}<label><span>Short form searches</span><textarea id="s-q" rows="12">${esc(s.searches.join("\n"))}</textarea></label>
     <label><span>Long form searches</span><textarea id="s-l" rows="12">${esc(s.longSearches.join("\n"))}</textarea></label>
     <label><span>Skip titles containing, one per line</span><textarea id="s-x" rows="6">${esc(s.exclude.join("\n"))}</textarea></label>
     <label><span>Videos from the last</span><select id="s-d">${[14, 30, 60, 90].map((d) => `<option value="${d}" ${d === s.days ? "selected" : ""}>${d} days</option>`).join("")}</select></label>
     <label class="check"><input type="checkbox" id="s-a" ${s.daily ? "checked" : ""}> Run by itself once a day while Slate is open</label><button class="main">Save settings</button></form></section>${S.hidden ? `<section><h1>Not our niche</h1><p>You have hidden ${plural(S.hidden, "video")}. A second one from the same channel hides the whole channel.</p><button id="back">Bring them back</button></section>` : ""}${S.channels.length > 1 ? `<section><h1>Remove ${esc(S.channel)}</h1><p>This deletes its research, reference accounts and saved topics from Slate.</p><button id="gone">Remove channel</button></section>` : ""}</div>`;
   if ($("#out")) $("#out").onclick = guard(signOut);
+  $("#acct").onsubmit = guard(async (e) => { e.preventDefault(); const { token } = await call("/account", { name: $("#u-n").value, email: $("#u-e").value, ...($("#u-p")?.value && { password: $("#u-p").value }), ...($("#u-c") && { current: $("#u-c").value }) }); if (token) localStorage.setItem("slate-login", token); await refresh(); toast("Account saved."); });
+  $("#name").onsubmit = guard(async (e) => { e.preventDefault(); await call("/channel", { rename: true, name: $("#n-n").value }); await refresh(); toast("Renamed."); });
   if ($("#pass")) $("#pass").onsubmit = guard(async (e) => { e.preventDefault(); await call("/password", { password: $("#p").value }); await refresh(); toast("Password saved."); });
   if ($("#p-off")) $("#p-off").onclick = guard(async () => { await call("/password", { off: true }); await refresh(); toast("Phone access is off."); });
   if ($("#drop")) $("#drop").onclick = guard(async () => { await call("/key", { remove: true }); await refresh(); });
@@ -231,8 +271,8 @@ $("#run").onclick = guard(async () => { if (!S.hasKey) return go("settings"); if
   d.addEventListener("click", (e) => { if (began && outside(e) && !$("#g-no") && !$$("input,textarea", d).some((x) => x.value !== x.defaultValue)) d.close(); });
 }
 // The phone's back gesture moves between sections.
-addEventListener("hashchange", () => { const v = location.hash.slice(1); if (S && v !== view && VIEWS.includes(v)) go(v); });
+addEventListener("hashchange", () => { if (REMOTE && inviteIn(location.hash)) { invite = inviteIn(location.hash); history.replaceState(null, "", location.pathname + location.search); return signIn(); } const v = location.hash.slice(1); if (S && v !== view && VIEWS.includes(v)) go(v); });
 // Coming back to a page left open on a phone shows fresh numbers, unless something is being typed.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S && Date.now() - loaded > 60000 && view !== "settings" && !$("#dialog").open && !document.activeElement?.matches("input,textarea,select")) guard(refresh)(); });
-if (REMOTE && server && !localStorage.getItem("slate-login")) signIn();
+if (REMOTE && server && (invite || !localStorage.getItem("slate-login"))) signIn();
 else refresh().catch((e) => { if ($(".login")) return; $("#run").hidden = true; $("#main").innerHTML = `<div class="empty"><b>Slate didn't open</b><p>${esc(e.message)}</p><button id="again">Try again</button></div>`; $("#again").onclick = () => location.reload(); });

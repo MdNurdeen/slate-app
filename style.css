@@ -80,3 +80,6 @@ header:has(#nav:empty) { display:none; }
 @keyframes rise { from { opacity:0; transform:translateY(45%); } } @keyframes draw { from { transform:scaleX(0); } } @keyframes sweep { 0% { transform:translateX(-100%); } 50% { transform:none; } 100% { transform:translateX(100%); } }
 @media (prefers-reduced-motion:reduce) { .logo::after,.logo i,.busy .logo::after { animation:none; } }
 dialog:focus { outline:none; }
+.login .toggle { display:flex; margin-bottom:18px; } .login .toggle button { flex:1; min-height:44px; padding:0; font-size:15px; } .login > button.main { margin:4px 0 14px; } .said { color:var(--accent); }
+.who { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); flex-wrap:wrap; } .who .grow { overflow-wrap:anywhere; } .made-link { background:var(--bg); border-radius:10px; padding:14px; margin-bottom:14px; } .made-link input { margin:8px 0; } #i-new { margin:12px 0 18px; } #i-new .grow { min-width:0; }
+.start { max-width:520px; margin:4vh auto 0; } .start h1 { margin-bottom:18px; } .step { display:flex; gap:14px; padding:16px 0; border-top:1px solid var(--line); } .step p { margin:2px 0 0; } .step .main { margin-top:12px; } .step:not(.now) { opacity:.65; } .step.now .face { background:var(--accent); color:var(--accent-ink); }
