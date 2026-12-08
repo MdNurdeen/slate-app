@@ -38,15 +38,18 @@ i { font-style:normal; } .count { font-weight:inherit; } nav svg,.topic img { di
 
 /* Phone: the channel and Run stay at the top, the sections sit in a tab bar under the thumb. */
 @media (max-width:760px) {
-  :root { --bar:58px; --low:env(safe-area-inset-bottom,0px); --warm:#9a6200; } body { -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
+  :root { --bar:64px; --low:env(safe-area-inset-bottom,0px); --warm:#9a6200; } body { -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
   input,textarea,select { font-size:16px; } button,select,input:not([type=checkbox]) { min-height:44px; } button:active:not(:disabled) { opacity:.7; } h1 { font-size:24px; letter-spacing:-.01em; }
   header { position:sticky; top:0; z-index:5; flex-wrap:nowrap; gap:8px; min-height:0; padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px 16px; } .brand { flex:1; min-width:0; } .brand { line-height:1.1; } .brand .logo { display:table; font-size:15px; padding-bottom:4px; } .brand .logo::after { height:2px; }
   #me { width:44px; height:44px; font-size:18px; } label.check input { width:22px; height:22px; } .cards td:first-child a { display:inline-block; padding:6px 0; } .menu > button { min-height:54px; font-size:17px; } #toast button { min-height:44px; margin-block:-10px; }
   #pick { max-width:100%; min-height:30px; margin-left:-1px; padding:0 4px 0 0; font-size:18px; font-weight:650; color:var(--ink); text-overflow:ellipsis; } #run i,nav i { display:none; } #run { padding:6px 18px; }
   nav svg { display:block; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
   nav { position:fixed; inset:auto 0 0; z-index:6; background:var(--panel); border-top:1px solid var(--line); padding-bottom:var(--low); overflow:visible; } nav:empty { display:none; }
-  nav button { position:relative; flex:1; min-width:0; height:var(--bar); padding:6px 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11.5px; line-height:1.2; border:0; background:none; } nav button[aria-current] { color:var(--accent-text); }
-  nav .count { position:absolute; top:4px; left:calc(50% + 7px); min-width:17px; padding:0 4px; border-radius:9px; background:var(--accent); color:var(--accent-ink); font-size:11px; line-height:17px; font-weight:650; }
+  nav button { position:relative; flex:1; min-width:0; height:var(--bar); padding:6px 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11.5px; line-height:1.2; border:0; background:none; transition:color .2s; } nav button[aria-current] { color:var(--accent-ink); }
+  /* The background behind the open section. It belongs to the menu, not the button, so it can slide from one to the next. */
+  nav::before { content:""; box-sizing:border-box; position:absolute; left:0; top:0; width:25%; height:var(--bar); border:solid transparent; border-width:5px 7px; border-radius:22px; background:var(--accent); background-clip:padding-box; opacity:0; transition:transform .28s cubic-bezier(.3,.8,.3,1),opacity .2s; }
+  nav:has([aria-current])::before { opacity:1; } nav:has(:nth-child(2)[aria-current])::before { transform:translateX(100%); } nav:has(:nth-child(3)[aria-current])::before { transform:translateX(200%); } nav:has(:nth-child(4)[aria-current])::before { transform:translateX(300%); }
+  nav [aria-current] .count { background:var(--accent-ink); color:var(--accent); } nav .count { position:absolute; top:8px; left:calc(50% + 7px); min-width:17px; padding:0 4px; border-radius:9px; background:var(--accent); color:var(--accent-ink); font-size:11px; line-height:17px; font-weight:650; }
   main { padding:18px 16px calc(var(--bar) + var(--low) + 28px); } #status { padding:10px 16px; font-size:14px; } #status progress { display:block; width:100%; margin:0 0 6px; } #toast { bottom:calc(var(--bar) + var(--low) + 14px); width:max-content; }
   .head { gap:10px; margin-bottom:10px; } .head .grow { min-width:0; } .toggle { display:flex; flex:1 0 100%; border-radius:10px; } .toggle button { flex:1; }
 
@@ -77,7 +80,7 @@ header:has(#nav:empty) { display:none; }
 .logo.big { font-size:54px; padding-bottom:12px; } .logo.big::after { height:5px; animation-delay:.35s; } .logo i { display:inline-block; animation:rise .55s cubic-bezier(.2,.8,.2,1) both; } .logo i:nth-child(2) { animation-delay:.05s; } .logo i:nth-child(3) { animation-delay:.1s; } .logo i:nth-child(4) { animation-delay:.15s; } .logo i:nth-child(5) { animation-delay:.2s; }
 .busy .logo::after { animation:sweep 1.6s ease-in-out infinite; } .opening { display:grid; place-items:center; min-height:70vh; } .login h1 { margin-bottom:14px; } .login p { margin-bottom:22px; }
 @keyframes rise { from { opacity:0; transform:translateY(45%); } } @keyframes draw { from { transform:scaleX(0); } } @keyframes sweep { 0% { transform:translateX(-100%); } 50% { transform:none; } 100% { transform:translateX(100%); } }
-@media (prefers-reduced-motion:reduce) { .logo::after,.logo i,.busy .logo::after { animation:none; } }
+@media (prefers-reduced-motion:reduce) { nav::before { transition:none; } .logo::after,.logo i,.busy .logo::after { animation:none; } }
 #dialog:focus { outline:none; }
 .login .toggle { display:flex; margin-bottom:18px; } .login .toggle button { flex:1; min-height:44px; padding:0; font-size:15px; } .login > button.main { margin:4px 0 14px; } .said { color:var(--accent-text); }
 .who { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); flex-wrap:wrap; } .who .grow { overflow-wrap:anywhere; } .made-link { background:var(--bg); border-radius:10px; padding:14px; margin-bottom:14px; } .made-link input { margin:8px 0; } #i-new { margin:12px 0 18px; } #i-new .grow { min-width:0; }
