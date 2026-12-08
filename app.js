@@ -342,7 +342,7 @@ function accounts() {
   const any = S.tracked.length + S.social.length;
   $("#main").innerHTML = `<section class="block"><h1>What are you looking for?</h1><p class="soft">${S.niche ? "One word is enough. Slate finds the best channels for it, you pick the ones you like, and the research starts." : `Write what else ${esc(S.channel)} should look for. It only shows relationship and manipulation videos, so add a new niche from the profile menu for any other subject.`}</p>
     <form id="describe"><textarea id="about" rows="${S.niche ? 3 : 5}" ${S.niche && linked() ? "" : "required"} maxlength="2000" aria-label="What you're looking for" placeholder="${S.niche ? EXAMPLE : "Example: Why people stay with a partner who lies, and how to spot guilt trips early."}">${esc(S.about)}</textarea><div class="row"><button class="main">${S.niche ? "Find channels" : "Suggest searches"}</button><span class="soft small" id="f-say">${S.niche ? `Uses up to 6 of the day's 100 searches.${linked() ? " Leave it empty to go by the accounts you added." : ""}` : "Uses up to 3 searches. You check the result before anything changes."}</span></div></form></section>
-    <section class="block"><h1>Your accounts</h1>${mine("youtube")}${mine("instagram")}${S.instagram.length ? "" : `<div class="hint"><p>To read Instagram accounts, Slate needs a one-time connection to Instagram. It's free and optional.</p><button data-ig>Connect Instagram</button></div>`}</section>
+    <section class="block"><h1>Your accounts</h1>${mine("youtube")}${mine("instagram")}${S.instagram.length ? `<div class="hint"><p>Instagram is connected through @${esc(S.instagram[0])}. If Slate says it has expired, add a new token.</p><button data-ig-new>Connect again</button></div>` : `<div class="hint"><p>To read Instagram accounts, Slate needs a one-time connection to Instagram. It's free and optional.</p><button data-ig>Connect Instagram</button></div>`}</section>
     <section class="block"><h1>Reference accounts</h1><p class="soft">Optional. Accounts in the niche that Slate should learn from and keep checking.</p>
     <form class="bar" id="track"><select id="site" aria-label="Where">${Object.entries(SITES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><input class="grow" id="handle" required aria-label="Username" placeholder="@username or link"><button class="main">Add</button></form>
     ${S.tracked.length ? `<div class="scroll"><table class="cards"><thead><tr><th>YouTube</th><th class="num">Subscribers</th><th class="num">Usual Short</th><th class="num">Usual long video</th><th class="num">Breakouts</th><th>Strongest now</th><th></th></tr></thead><tbody>${S.tracked.map((c) => `<tr><td>${out(profileUrl("youtube", c), c.name)}</td><td class="num" data-l="subscribers">${short(c.subs)}</td><td class="num" data-l="usual Short">${short(c.usualShort)}</td><td class="num" data-l="usual long">${short(c.usualLong)}</td><td class="num" data-l="breakouts">${c.breakouts}</td><td class="full">${by[c.best] ? link(by[c.best]) : `<span class="soft">${S.lastRun ? "Nothing standing out" : "After the next run"}</span>`}</td><td class="act"><button class="quiet" data-un="${esc(c.id)}">Remove</button></td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -360,7 +360,7 @@ function accounts() {
   $$("[data-add]").forEach((b) => (b.onclick = act("/track", () => ({ platform: "youtube", handle: b.dataset.add }))));
   $$("[data-un]").forEach((b) => (b.onclick = act("/track", () => ({ remove: b.dataset.un }))));
   $$("[data-post]").forEach((b) => (b.onclick = act("/save", () => { const p = S.standouts[b.dataset.post]; return { title: p.text.split("\n")[0].slice(0, 200) || `Post by @${p.username}`, url: p.url, format: "short" }; })));
-  $$("[data-ig]").forEach((b) => (b.onclick = instagramBox));
+  $$("[data-ig]").forEach((b) => (b.onclick = instagramBox)); if ($("[data-ig-new]")) $("[data-ig-new]").onclick = instagramAgain;
   if ($("#learn")) $("#learn").onclick = guard(async () => review(await call("/learn", {})));
 }
 async function find(about, how = {}) {
@@ -488,6 +488,15 @@ $("#run").onclick = guard(async () => { if (!S.hasKey) return REMOTE && S.me.own
 // The phone's back gesture moves between sections.
 addEventListener("hashchange", () => { if (REMOTE && inviteIn(location.hash)) { invite = inviteIn(location.hash); history.replaceState(null, "", location.pathname + location.search); return signIn(); } const v = location.hash.slice(1); if (S && v !== view && VIEWS.includes(v)) go(v); });
 // Coming back to a page left open on a phone shows fresh numbers, unless something is being typed.
+// Phones keep an old copy of this page for a while. On opening or coming back, it looks for a newer one and loads it, unless someone is in the middle of something.
+const version = new URL(import.meta.url).searchParams.get("v"), busy = () => invite || $("#dialog").open || $$("main input,main textarea").some((x) => !["checkbox", "radio", "search"].includes(x.type) && x.value !== x.defaultValue);
+async function newest() {
+  if (!REMOTE || !version || document.hidden) return;
+  const now = (await fetch(location.pathname, { cache: "reload" }).then((r) => (r.ok ? r.text() : "")).catch(() => "")).match(/app\.js\?v=(\w+)/)?.[1];
+  if (!now || now === version || busy() || sessionStorage.getItem("slate-tried") === now) return;
+  sessionStorage.setItem("slate-tried", now); location.reload();
+}
+newest(); document.addEventListener("visibilitychange", newest);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S && Date.now() - loaded > 60000 && view !== "settings" && !$("#dialog").open && !document.activeElement?.matches("input,textarea,select")) guard(refresh)(); });
 if (REMOTE && server && (invite || !localStorage.getItem("slate-login"))) signIn();
 else refresh().catch((e) => { if ($(".login")) return; $("#run").hidden = true; $("#main").innerHTML = `<div class="empty"><b>Slate didn't open</b><p>${esc(e.message)}</p><button id="again">Try again</button></div>`; $("#again").onclick = () => location.reload(); });
