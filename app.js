@@ -207,18 +207,25 @@ const wireEmpty = () => { $$("[data-go]").forEach((b) => (b.onclick = () => (b.d
 const toggle = (options, now) => `<div class="toggle" role="group">${options.map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === now}">${l}</button>`).join("")}</div>`;
 // Short form, long form and keywords share one section.
 const exploring = () => toggle([["short", "Short form"], ["long", "Long form"], ["keywords", "Keywords"]], view).replaceAll("data-t=", "data-x=");
-const tabs = () => `<div class="bar head"><h1 class="grow">Explore</h1><select id="range" aria-label="Period">${RANGES.map(([d, l]) => `<option value="${d}" ${d === S.days ? "selected" : ""}>${l}</option>`).join("")}</select>${exploring()}<div class="light">${toggle([["topics", "Topics"], ["videos", "Videos"], ["history", "History"]], tab)}</div></div><p class="soft small">${view === "short" ? "Videos up to 3 minutes" : "Videos over 3 minutes"}, updated ${ago(S.lastRun.at)}.</p>${S.days === 1 && tab !== "history" ? `<p class="soft small">Videos from the last 24 hours, and older ones that sped up since the run before.</p>` : ""}`;
+// The period being looked at, on This week and Explore. Our own menu, because phones draw a standard one their own way.
+const periodButton = () => `<button id="range" class="period" aria-haspopup="dialog" aria-label="Period: ${rangeName(S.days)}">${rangeName(S.days)}</button>`;
+function periodBox() {
+  const d = $("#dialog");
+  d.innerHTML = `<h2>Show videos from</h2><p class="soft">This only changes what you see. It doesn't use any searches.</p><div class="ranges">${RANGES.map(([k, l]) => `<button type="button" data-days="${k}" aria-pressed="${k === S.days}">${l}</button>`).join("")}</div><div class="row end"><button type="button" id="w-no">Cancel</button></div>`;
+  if (!d.open) d.showModal(); d.focus(); $("#w-no").onclick = () => d.close();
+  $$("[data-days]", d).forEach((b) => (b.onclick = guard(async () => { const was = range; range = Number(b.dataset.days); d.close(); try { await refresh(); } catch (x) { range = was; throw x; } })));
+}
+const tabs = () => `<div class="bar head"><h1 class="grow">Explore</h1>${periodButton()}${exploring()}<div class="light">${toggle([["topics", "Topics"], ["videos", "Videos"], ["history", "History"]], tab)}</div></div><p class="soft small">${view === "short" ? "Videos up to 3 minutes" : "Videos over 3 minutes"}, updated ${ago(S.lastRun.at)}.</p>${S.days === 1 && tab !== "history" ? `<p class="soft small">Videos from the last 24 hours, and older ones that sped up since the run before.</p>` : ""}`;
 const inSection = () => S.videos.filter((v) => v.in && v.short === (view === "short"));
 function section() {
   if (!S.lastRun) { $("#main").innerHTML = nothing(); advance($("#main .working"), RUN, S.job); return wireEmpty(); }
   // No topic stands out, but there are videos: show those instead of an empty page.
   if (tab === "topics" && !chose && !S[view].topics.length && inSection().length) { tab = "videos"; if (!inSection().some((v) => v.breakout)) filter.times = "0"; }
   ({ topics, videos, history: past })[tab]();
-  const period = () => { $("#range").onchange = guard(async (e) => { const was = range; range = Number(e.target.value); try { await refresh(); } catch (x) { range = was; throw x; } }); };
   $$("[data-t]").forEach((b) => (b.onclick = () => { tab = b.dataset.t; chose = true; render(); }));
   const other = view === "short" ? "long" : "short", there = S.videos.filter((v) => v.in).length;
   if (tab !== "history" && there && !inSection().length) { $("#main").innerHTML = tabs() + `<div class="empty"><b>Nothing in ${NAMES[view].toLowerCase()}</b><p>This niche is mostly ${NAMES[other].toLowerCase()}. ${plural(there, "video")} found there.</p><button class="main" data-other>See ${NAMES[other].toLowerCase()}</button></div>`; $("[data-other]").onclick = () => go(other); $$("[data-t]").forEach((b) => (b.onclick = () => { tab = b.dataset.t; chose = true; render(); })); }
-  period();
+  $("#range").onclick = periodBox;
 }
 // What stood out on each day Slate looked, newest first, and what kept coming back.
 function past() {
@@ -277,15 +284,16 @@ const STATUS = [["new", "To write"], ["script", "Script written"], ["made", "Vid
 function week() {
   if (!S.lastRun) { $("#main").innerHTML = nothing(); advance($("#main .working"), RUN, S.job); return wireEmpty(); }
   const lately = (name, kind) => S.saved.some((s) => !s.videoId && s.status === "made" && s.theme === name && (s.format ?? "short") === kind && Date.now() - new Date(s.added) < 30 * 864e5); // just made, so it waits a month
-  const free = (kind) => S.picks[kind].filter((t) => !hasTopic(t.name, kind) && !lately(t.name, kind)), other = format === "short" ? "long" : "short"; if (!S.picks[format].length && S.picks[other].length) format = other;
+  const free = (kind) => S.picks[kind].filter((t) => !hasTopic(t.name, kind) && !lately(t.name, kind)), other = format === "short" ? "long" : "short"; const has = (kind) => S.picks[kind].length > 0 || S.videos.some((v) => v.short === (kind === "short")); if (!has(format) && has(other)) format = other;
   const list = free(format).slice(0, 3), o = S.results.openings[0], tip = o && o.posts >= 5 && o.others >= 5 && o.times >= o.rest * 1.5 ? o : null;
-  const now = (t) => t.breakouts ? `${broke(t)} in the last ${plural(S.picks.days, "day")}${t.recent ? `, ${t.recent} of them this week` : ""}.` : "It isn't breaking out on YouTube right now, but your own posts on it do well.";
-  $("#main").innerHTML = `<div class="bar"><h1 class="grow">This week</h1>${S.picks.short.length && S.picks.long.length ? toggle([["short", "Short form"], ["long", "Long form"]], format) : ""}</div>
+  const now = (t) => t.breakouts ? `${broke(t)} in the last ${plural(S.picks.days, "day")}${t.recent && S.picks.days > 7 ? `, ${t.recent} of them this week` : ""}.` : "It isn't breaking out on YouTube right now, but your own posts on it do well.";
+  $("#main").innerHTML = `<div class="bar head"><h1 class="grow">This week</h1>${periodButton()}${has("short") && has("long") ? toggle([["short", "Short form"], ["long", "Long form"]], format) : ""}</div>
     <section class="block"><h2>Make these next</h2><p class="soft small">Chosen from what's breaking out and how your own posts did. Updated ${ago(S.lastRun.at)}.</p><div class="picks">${list.map((t) => `<article class="pick"><div class="name"><h3>${esc(t.name)}</h3>${strength(t)}</div>
       <dl><dt>Why now</dt><dd>${now(t)}</dd>${t.mine ? `<dt>For you</dt><dd>${forYou(t)}</dd>` : ""}${madeIt(t) ? `<dt>Made before</dt><dd>${madeIt(t)}</dd>` : ""}</dl>
-      <div class="row"><button class="main" data-pick="${esc(t.name)}">Save for a script</button>${t.breakouts ? `<button data-see="${esc(t.name)}">See videos</button>` : ""}</div></article>`).join("") || `<div class="empty"><b>${S.picks[format].length ? "You've saved every suggestion" : "Nothing stands out yet"}</b>${S.picks[format].length ? "Run research again for new ones." : "Run research with a longer period."}</div>`}</div>
+      <div class="row"><button class="main" data-pick="${esc(t.name)}">Save for a script</button>${t.breakouts ? `<button data-see="${esc(t.name)}">See videos</button>` : ""}</div></article>`).join("") || `<div class="empty"><b>${S.picks[format].length ? "You've saved every suggestion" : "Nothing stands out yet"}</b>${S.picks[format].length ? "Run research again for new ones." : S.days < S.lastRun.days ? "Choose a longer period above." : "Run research with a longer period."}</div>`}</div>
       ${tip ? `<div class="hint"><p><b>Opening tip: ${esc(tip.name.toLowerCase())}.</b> ${versus(tip)} It's a hint, not a rule.</p><button data-tip>See why</button></div>` : ""}</section>`;
   $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
+  $("#range").onclick = periodBox;
   $$("[data-pick]").forEach((b) => (b.onclick = guard(async () => { const y = scrollY; await call("/save", { title: b.dataset.pick, theme: b.dataset.pick, format }); await refresh(); scrollTo(0, y); toast("Added to your Saved list."); })));
   $$("[data-see]").forEach((b) => (b.onclick = () => seeVideos(b.dataset.see, format)));
   if ($("[data-tip]")) $("[data-tip]").onclick = () => { go("results"); $("#openings").scrollIntoView(); };
