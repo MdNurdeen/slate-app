@@ -1,15 +1,15 @@
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const VIEWS = ["short", "long", "keywords", "accounts", "results", "saved", "settings"];
+const VIEWS = ["week", "short", "long", "keywords", "accounts", "results", "saved", "settings"], EXPLORE = ["short", "long", "keywords"], NAV = [["week", "This week"], ["explore", "Explore"], ["results", "My posts"], ["saved", "Saved"]];
 const NAMES = { short: "Short form", long: "Long form" };
 const RANGES = [[1, "Today"], [7, "Last week"], [14, "Last 2 weeks"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"]], rangeName = (d) => RANGES.find(([k]) => k === d)?.[1] ?? `Last ${d} days`;
 // Icons for the phone's tab bar.
-const ICONS = { short: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="m10.5 9.5 4 2.5-4 2.5z"/>', long: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.2 5 2.8-5 2.8z"/>', keywords: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', accounts: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.700 3.500 5.500"/>', results: '<path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/>', saved: '<path d="M6.500 3.500h11v17L12 16.500l-5.500 4z"/>', settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/>', out: '<path d="M14 4H6.500A1.500 1.500 0 0 0 5 5.500v13A1.500 1.500 0 0 0 6.500 20H14M10 12h10M16.500 8.500 20 12l-3.500 3.500"/>' };
+const ICONS = { week: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4M8.500 15l2.500 2.200 4.500-4.200"/>', explore: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', accounts: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.700 3.500 5.500"/>', results: '<path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/>', saved: '<path d="M6.500 3.500h11v17L12 16.500l-5.500 4z"/>', settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/>', out: '<path d="M14 4H6.500A1.500 1.500 0 0 0 5 5.500v13A1.500 1.500 0 0 0 6.500 20H14M10 12h10M16.500 8.500 20 12l-3.500 3.500"/>' };
 const icon = (v) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[v]}</svg>`;
 // An invite link carries its code after the #, which a browser never sends on. It's taken out of the address at once.
 const inviteIn = (t) => /(?:#join=|^)([\w-]{43})\s*$/.exec(t.trim())?.[1] ?? "";
 let invite = inviteIn(location.hash); if (invite) history.replaceState(null, "", location.pathname + location.search);
-let S, range = 0, loaded = 0, chose = false, view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "short", timer, tab = "topics", format = "short", current = localStorage.getItem("slate-channel") ?? "";
+let S, range = 0, loaded = 0, chose = false, view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "week", timer, tab = "topics", format = "short", current = localStorage.getItem("slate-channel") ?? "";
 const { remote: REMOTE, server } = window.SLATE;
 const filter = { q: "", times: "3", theme: "", sort: "score" };
 
@@ -39,7 +39,7 @@ async function signIn(mode = invite ? "join" : "login", said = "") {
     e.preventDefault(); const password = $("#pw").value; let got;
     if (mode === "login") got = await call("/login", { email: $("#em").value, password });
     else { const code = invite || inviteIn($("#inv").value); if (!code) throw new Error("That isn't an invite link. Copy the whole link you were sent."); got = await call("/join", { invite: code, password, ...(!guest.reset && { name: $("#nm").value, email: $("#em").value }) }); invite = ""; }
-    localStorage.setItem("slate-login", got.token); localStorage.removeItem("slate-channel"); current = ""; view = "short"; note.hidden = true; await refresh();
+    localStorage.setItem("slate-login", got.token); localStorage.removeItem("slate-channel"); current = ""; view = "week"; note.hidden = true; await refresh();
   });
 }
 // Every box opens in #dialog. Behind it is #veil, the dark area: tapping that closes the box, unless it would lose something typed or a suggestion that used searches.
@@ -62,7 +62,7 @@ const ago = (d) => { const n = Math.floor((Date.now() - new Date(d)) / 864e5); r
 const link = (v) => `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a>`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const isSaved = (id) => S.saved.some((s) => s.videoId === id);
-const hasTopic = (name) => S.saved.some((s) => !s.videoId && s.theme === name && (s.format ?? "short") === view);
+const hasTopic = (name, kind = view) => S.saved.some((s) => !s.videoId && s.status !== "made" && s.theme === name && (s.format ?? "short") === kind);
 const saveBtn = (v) => `<button data-save="${esc(v.id)}" ${isSaved(v.id) ? "disabled" : ""}>${isSaved(v.id) ? "Saved" : "Save"}</button>`;
 
 // Shows that something is happening, what it is and how far along. `stages` are [name, where it starts], from 0 to 1.
@@ -75,7 +75,7 @@ function advance(el, stages, now) {
 }
 async function load() {
   const was = S?.job.running; S = await call("/state"); loaded = Date.now(); current = S.id; chrome(); clearTimeout(timer);
-  advance($("#main .working"), RUN, S.job); if (S.job.running) timer = setTimeout(follow, 1500); else if (was) { range = 0; S = await call("/state"); if (view !== "settings") render(); toast(S.job.error || (S.job.profile === S.id ? `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.` : `Research finished for ${S.job.name}.`)); }
+  advance($("#main .working"), RUN, S.job); if (S.job.running) timer = setTimeout(follow, 1500); else if (was) { range = 0; S = await call("/state"); if (view !== "settings") render(); chrome(); toast(S.job.error || (S.job.profile === S.id ? `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.` : `Research finished for ${S.job.name}.`)); }
 }
 // A phone often loses its connection for a moment, so a missed check on the research is tried again.
 async function follow() { try { await load(); } catch (e) { if (S) timer = setTimeout(follow, 5000); else toast(e.message); } }
@@ -84,10 +84,11 @@ function chrome() {
   $("#channel").innerHTML = `<button id="pick" aria-haspopup="dialog" title="Switch channel"><span>${esc(S.channel)}</span></button>`; $("#pick").onclick = menu;
   const me = $("#me"); me.hidden = false; me.textContent = initial(S.me.name || S.me.email || S.channel); me.onclick = menu;
   document.body.classList.toggle("busy", S.job.running); $("#run").hidden = false; $("#run").disabled = S.job.running; $("#run").innerHTML = S.job.running ? `<b class="spin"></b>Researching` : "Run<i> research</i>";
-  $("#nav").innerHTML = VIEWS.map((v) => `<button data-v="${v}" ${v === view ? 'aria-current="page"' : ""}>${icon(v)}<span>${NAMES[v]?.replace(" form", "<i> form</i>") ?? (v === "accounts" ? "Niche" : v === "results" ? "My posts" : v[0].toUpperCase() + v.slice(1))}</span>${v === "saved" && S.saved.length ? ` <b class="count">${S.saved.length}</b>` : ""}</button>`).join("");
-  $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.v)));
-  const st = $("#status"), p = S.lastRun?.problems ?? []; st.hidden = !(S.job.running || S.job.error || p.length);
-  st.innerHTML = S.job.running ? `<progress max="1" value="${S.job.done}"></progress>${S.job.profile === S.id ? "" : esc(S.job.name) + ": "}${esc(S.job.text)}` : S.job.error ? esc(S.job.error) : S.lastRun?.skipped ? `The last run skipped ${S.lastRun.skipped} of ${S.lastRun.searches} searches. ${esc(S.lastRun.why)}` : p.length ? `The last run missed ${p.length === 1 ? "one search or channel" : p.length + " searches or channels"}. First problem: ${esc(p[0])}` : "";
+  const todo = S.saved.filter((s) => s.status !== "made").length; $("#nav").innerHTML = NAV.map(([v, label]) => `<button data-v="${v}" ${v === view || (v === "explore" && EXPLORE.includes(view)) ? 'aria-current="page"' : ""}>${icon(v)}<span>${label}</span>${v === "saved" && todo ? ` <b class="count">${todo}</b>` : ""}</button>`).join("");
+  $$("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.v === "explore" ? format : b.dataset.v)));
+  const st = $("#status"), p = S.lastRun?.problems ?? []; st.hidden = !(S.job.running || ((S.job.error || p.length) && (view === "week" || EXPLORE.includes(view)))); st.className = S.job.running ? "" : "note";
+  const note = (title, more) => `<details><summary>${title}</summary><p>${esc(more)}</p></details>`;
+  st.innerHTML = S.job.running ? `<progress max="1" value="${S.job.done}"></progress>${S.job.profile === S.id ? "" : esc(S.job.name) + ": "}${esc(S.job.text)}` : S.job.error ? note("The last research didn't finish", S.job.error) : S.lastRun?.skipped ? note(`The last run skipped ${S.lastRun.skipped} of ${S.lastRun.searches} searches`, S.lastRun.why) : p.length ? note(`The last run missed ${p.length === 1 ? "one search or channel" : p.length + " searches or channels"}`, p[0]) : "";
 }
 async function open(id, v) { const before = current; current = id; range = 0; try { await load(); } catch (e) { current = before; chrome(); throw e; } localStorage.setItem("slate-channel", id); go(v); }
 const initial = (name) => ([...name.replace(/[^\p{L}\p{N}]/gu, "")][0] ?? "S").toUpperCase();
@@ -95,10 +96,10 @@ const initial = (name) => ([...name.replace(/[^\p{L}\p{N}]/gu, "")][0] ?? "S").t
 function menu() {
   const d = $("#dialog");
   d.innerHTML = `<div class="menu"><div class="bar"><div class="grow"><h2>${esc(S.me.name || "Your channels")}</h2>${S.me.name ? `<span class="soft small">${esc(S.me.email)}</span>` : ""}</div><button class="quiet" id="m-no">Close</button></div>${S.channels.map((c) => `<button data-c="${esc(c.id)}" ${c.id === S.id ? 'aria-current="true"' : ""}><i class="face">${esc(initial(c.name))}</i><span>${esc(c.name)}</span></button>`).join("")}<button id="m-add"><i class="face">+</i><span>Add a channel or niche</span></button><hr>
-    ${S.me.owner ? `<button id="m-ppl"><i class="face">${icon("accounts")}</i><span>People and invites</span></button>` : ""}<button id="m-acc"><i class="face">${esc(initial(S.me.name || S.me.email || S.channel))}</i><span>Your account</span></button><button id="m-set"><i class="face">${icon("settings")}</i><span>Settings</span></button>${REMOTE ? `<button id="m-out"><i class="face">${icon("out")}</i><span>Sign out</span></button>` : ""}<p class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 YouTube searches left today</p></div>`;
+    ${S.me.owner ? `<button id="m-ppl"><i class="face">${icon("accounts")}</i><span>People and invites</span></button>` : ""}<button id="m-acc"><i class="face">${esc(initial(S.me.name || S.me.email || S.channel))}</i><span>Your account</span></button><button id="m-niche"><i class="face">${icon("explore")}</i><span>Niche and accounts</span></button><button id="m-set"><i class="face">${icon("settings")}</i><span>Settings</span></button>${REMOTE ? `<button id="m-out"><i class="face">${icon("out")}</i><span>Sign out</span></button>` : ""}<p class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 YouTube searches left today</p></div>`;
   $("#m-no").onclick = () => d.close(); if (!d.open) d.showModal(); d.focus();
   $$("[data-c]", d).forEach((b) => (b.onclick = guard(async () => { if (b.dataset.c !== S.id) await open(b.dataset.c, view); d.close(); })));
-  $("#m-add").onclick = () => { d.close(); addChannel(); }; $("#m-set").onclick = () => { d.close(); go("settings"); };
+  $("#m-add").onclick = () => { d.close(); addChannel(); }; $("#m-set").onclick = () => { d.close(); go("settings"); }; $("#m-niche").onclick = () => { d.close(); go("accounts"); };
   $("#m-acc").onclick = accountBox;
   if ($("#m-ppl")) $("#m-ppl").onclick = guard(() => peopleBox());
   if ($("#m-out")) $("#m-out").onclick = guard(signOut);
@@ -189,7 +190,8 @@ function addChannel() {
 }
 function go(v) { tab = "topics"; chose = false; Object.assign(filter, { q: "", theme: "", times: "3" }); if (NAMES[v]) format = v; view = v; location.hash = v; chrome(); render(); scrollTo(0, 0); }
 function render() {
-  ({ short: section, long: section, keywords, accounts, results, saved, settings })[view]();
+  ({ week, short: section, long: section, keywords, accounts, results, saved, settings })[view]();
+  $$("[data-x]").forEach((b) => (b.onclick = () => go(b.dataset.x)));
 }
 // Accounts Slate can work out a niche from, with nothing written. Instagram ones count once Instagram is connected.
 const linked = () => Boolean(S.own.youtube || S.tracked.length || (S.instagram.length && (S.own.instagram || S.social.some((a) => a.platform === "instagram"))));
@@ -203,7 +205,9 @@ const nothing = () => {
 const wireEmpty = () => { $$("[data-go]").forEach((b) => (b.onclick = () => (b.dataset.go === "key" ? keyBox() : b.dataset.go ? go(b.dataset.go) : $("#run").click()))); wireReady(); };
 
 const toggle = (options, now) => `<div class="toggle" role="group">${options.map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === now}">${l}</button>`).join("")}</div>`;
-const tabs = () => `<div class="bar head"><h1>${NAMES[view]}</h1><span class="soft grow">${view === "short" ? "Up to 3 minutes" : "Over 3 minutes"}, updated ${ago(S.lastRun.at)}</span><select id="range" aria-label="Period">${RANGES.map(([d, l]) => `<option value="${d}" ${d === S.days ? "selected" : ""}>${l}</option>`).join("")}</select>${toggle([["topics", "Topics"], ["videos", "Videos"], ["history", "History"]], tab)}</div>${S.days === 1 && tab !== "history" ? `<p class="soft small">Videos from the last 24 hours, and older ones that sped up since the run before.</p>` : ""}`;
+// Short form, long form and keywords share one section.
+const exploring = () => toggle([["short", "Short form"], ["long", "Long form"], ["keywords", "Keywords"]], view).replaceAll("data-t=", "data-x=");
+const tabs = () => `<div class="bar head"><h1 class="grow">Explore</h1><select id="range" aria-label="Period">${RANGES.map(([d, l]) => `<option value="${d}" ${d === S.days ? "selected" : ""}>${l}</option>`).join("")}</select>${exploring()}<div class="light">${toggle([["topics", "Topics"], ["videos", "Videos"], ["history", "History"]], tab)}</div></div><p class="soft small">${view === "short" ? "Videos up to 3 minutes" : "Videos over 3 minutes"}, updated ${ago(S.lastRun.at)}.</p>${S.days === 1 && tab !== "history" ? `<p class="soft small">Videos from the last 24 hours, and older ones that sped up since the run before.</p>` : ""}`;
 const inSection = () => S.videos.filter((v) => v.in && v.short === (view === "short"));
 function section() {
   if (!S.lastRun) { $("#main").innerHTML = nothing(); advance($("#main .working"), RUN, S.job); return wireEmpty(); }
@@ -229,30 +233,89 @@ function past() {
   $$("[data-see]").forEach((b) => (b.onclick = () => { Object.assign(filter, { theme: b.dataset.see, q: "", times: "0" }); tab = "videos"; render(); scrollTo(0, 0); }));
   $$("[data-topic]").forEach((b) => (b.onclick = () => add({ title: b.dataset.topic, theme: b.dataset.topic, format: view })));
 }
+// One way of opening a post against all the others.
+const versus = (o) => `Your ${o.posts} posts that do this typically got ${o.views === null ? `${o.times.toFixed(1)}× your normal views` : `${short(o.views)} views`}. The other ${o.others} got ${o.views === null ? `${o.rest.toFixed(1)}×` : short(o.restViews)}.`;
 // How our own posts did. Slate reads them itself, so there's nothing to paste.
 function results() {
   const r = S.results, ig = S.own.instagram, yt = S.own.youtube, full = r.posts.some((p) => p.reach !== undefined && p.reach !== null), n = (v) => (v === undefined ? null : v);
   const connected = S.instagram.find((u) => u.toLowerCase() !== ig?.username?.toLowerCase());
-  const by = Object.fromEntries(r.posts.map((p) => [p.id, p])), than = (t) => (t >= 1.95 ? `about ${t >= 10 ? Math.round(t) : Number(t.toFixed(1))} times your normal views` : t >= 1.2 ? `about ${Math.round((t - 1) * 10) * 10}% more views than normal` : t > 0.8 ? "about your normal views" : `about ${Math.min(90, Math.round((1 - t) * 10) * 10)}% fewer views than normal`);
-  const group = (title, list) => list.length ? `<h3>${title}</h3>${list.map((t) => `<details class="subject"><summary><b>${esc(t.name)}</b><span class="soft small">${plural(t.posts, "post")}, ${than(t.times)}</span></summary><ul class="plain">${t.ids.map((id) => by[id]).filter(Boolean).map((p) => `<li>${out(p.url, p.title || "Post without a caption")} <span class="soft small">${short(p.views)} views</span></li>`).join("")}</ul></details>`).join("")}` : "";
+  const by = Object.fromEntries(r.posts.map((p) => [p.id, p]));
+  const fold = (t, says) => `<details class="subject"><summary><b>${esc(t.name)}</b><span class="soft small">${says}</span></summary><ul class="plain">${t.ids.map((id) => by[id]).filter(Boolean).map((p) => `<li>${out(p.url, p.title || "Post without a caption")} <span class="soft small">${short(p.views)} views</span></li>`).join("")}</ul></details>`;
+  const group = (title, list) => list.length ? `<h3>${title}</h3>${list.map((t) => fold(t, `${plural(t.posts, "post")}, ${than(t.times)}`)).join("")}` : "";
+  // Did it work: the posts made from saved topics.
+  const from = S.saved.filter((s) => s.post), known = from.filter((s) => s.post.times !== null && s.post.times !== undefined), worked = !from.length ? "" : `<section class="block"><h2>Did Slate's topics work?</h2><p class="soft">${plural(from.length, "post")} made from your saved topics.${known.length ? ` ${known.length > 1 ? "Typically they" : "It"} got ${than(middle(known.map((s) => s.post.times)))}.` : ""}</p>${from.map((s) => `<div class="post"><div class="grow"><b>${esc(s.title)}</b><div class="small">${out(s.post.url, s.post.title || "Post without a caption")}</div></div><span class="num">${times(s.post.times)} <span class="soft">${short(s.post.views)} views</span></span></div>`).join("")}</section>`;
+  const opens = !r.openings.length ? "" : `<section class="block" id="openings"><h2>Which openings work for you</h2><p class="soft">How the first line of your caption or title starts, and how those posts did.</p>${r.openings.map((o) => fold(o, versus(o))).join("")}<p class="soft small">The subject and the day matter too, so treat it as a hint.</p></section>`;
   const subjects = !r.posts.length ? "" : `<section class="block"><h2>Which subjects work for you</h2><p class="soft">${r.usual ? `A normal post of yours gets about <b>${short(r.usual)} views</b>. ` : ""}${r.subjects.length ? "This is how your posts on each subject compare. Tap one to see the posts." : "Slate needs at least three posts on the same subject before it can compare them."}</p>${group("People watch these more", r.subjects.filter((t) => t.times >= 1.2))}${group("About the same as normal", r.subjects.filter((t) => t.times > 0.8 && t.times < 1.2))}${group("People watch these less", r.subjects.filter((t) => t.times <= 0.8).reverse())}${r.subjects.length ? `<p class="soft small">With only a few posts on a subject, treat it as a hint. A post can count for more than one.</p>` : ""}</section>`;
   const head = `<div class="bar"><div class="grow"><h1>My posts</h1><p class="soft">${[ig && "@" + ig.username, yt && yt.name].filter(Boolean).map(esc).join(" and ") || "What works on your own channel"}</p></div>${ig || yt ? `<button class="main" id="r-go">Update now</button>` : ""}</div>`;
   const offer = !ig && S.instagram.length ? `<div class="hint"><p>Instagram is connected as @${esc(S.instagram[0])}. Is that the account for ${esc(S.channel)}?</p><button data-use="${esc(S.instagram[0])}">Use this account</button></div>` : !S.instagram.length ? `<div class="hint"><p>Connect Instagram and Slate reads your posts by itself, with views, reach, saves, shares and watch time.</p><button data-ig>Connect Instagram</button></div>` : ig && r.posts.length && !full ? `<div class="hint"><p>Slate can only see the public numbers of @${esc(ig.username)}.${connected ? ` Reach, saves and watch time need a connection made with that account. Yours is @${esc(connected)}.` : " Press Update now to read reach, saves and watch time too."}</p></div>` : "";
-  $("#main").innerHTML = head + offer + subjects
-    + (r.posts.length ? `<section class="block"><h2>Your posts, best first</h2><p class="soft small">The × is how many times your normal views a post got.</p>${r.posts.slice(0, 30).map((p) => `<div class="post"><div class="grow">${out(p.url, p.title || "Post without a caption")}<div class="soft small">${[SITES[p.site], ago(p.published), n(p.reach) !== null && `${short(p.reach)} reached`, n(p.saves) !== null && plural(p.saves, "save"), n(p.shares) !== null && plural(p.shares, "share"), p.watch && `watched ${p.watch.toFixed(1)} sec on average`].filter(Boolean).join(", ")}</div></div><span class="num">${times(p.times)} <span class="soft">${short(p.views)} views</span></span></div>`).join("")}<p class="soft small">Instagram's own numbers can be up to two days behind.</p></section>` : ig || yt ? `<div class="empty"><b>No posts read yet</b>Press Update now.</div>` : `<div class="empty"><b>Add your own account</b><p>Slate compares each of your posts with what you usually get.</p><button class="main" data-niche>Add it on the Niche page</button></div>`);
+  $("#main").innerHTML = head + offer + worked + subjects + opens
+    + (r.posts.length ? `<section class="block"><h2>Your posts, best first</h2><p class="soft small">The × is how many times your normal views a post got.</p>${r.posts.slice(0, 30).map((p) => `<div class="post"><div class="grow">${out(p.url, p.title || "Post without a caption")}<div class="soft small">${[SITES[p.site], ago(p.published), n(p.reach) !== null && `${short(p.reach)} reached`, n(p.saves) !== null && plural(p.saves, "save"), n(p.shares) !== null && plural(p.shares, "share"), p.watch && `watched ${p.watch.toFixed(1)} sec on average`].filter(Boolean).join(", ")}</div></div><span class="num">${times(p.times)} <span class="soft">${short(p.views)} views</span></span></div>`).join("")}<p class="soft small">Instagram's own numbers can be up to two days behind.</p></section>` : ig || yt ? `<div class="empty"><b>No posts read yet</b>Press Update now.</div>` : `<div class="empty"><b>Add your own account</b><p>Slate compares each of your posts with what you usually get.</p><button class="main" data-niche>Add your account</button></div>`);
   if ($("#r-go")) $("#r-go").onclick = guard(async () => { $("#r-go").innerHTML = `<b class="spin"></b>Reading`; try { const { problems } = await call("/results", {}); await refresh(); toast(problems[0] ?? "Your posts are up to date."); } catch (e) { render(); throw e; } });
   $$("[data-use]").forEach((b) => (b.onclick = guard(async () => { const { clash } = await call("/own", { platform: "instagram", handle: b.dataset.use }); await refresh(); if (clash && hasNiche()) clashBox(clash, () => runNow({ keep: true })); })));
   $$("[data-ig]").forEach((b) => (b.onclick = instagramBox)); if ($("[data-niche]")) $("[data-niche]").onclick = () => go("accounts");
 }
+// The score in words. The number is still there, inside the card.
+const strength = (t) => (!t.breakouts ? `<span class="strength fits">Works for you</span>` : `<span class="strength ${t.score >= 70 ? "hot" : t.score >= 40 ? "warm" : ""}">${t.score >= 70 ? "Very strong" : t.score >= 40 ? "Strong" : "Mild"}</span>`);
+const broke = (t) => `${plural(t.breakouts, "video")} broke out on ${plural(t.channels, "channel")}`;
+const than = (t) => (t >= 1.95 ? `about ${t >= 10 ? Math.round(t) : Number(t.toFixed(1))} times your normal views` : t >= 1.2 ? `about ${Math.round((t - 1) * 10) * 10}% more views than normal` : t > 0.8 ? "about your normal views" : `about ${Math.min(90, Math.round((1 - t) * 10) * 10)}% fewer views than normal`);
+// Whether we've covered it: our episodes, or else our own posts that mention it.
+const madeIt = (t) => t.made.length ? `You've made ${t.made.slice(0, 2).map((e) => esc(e.title)).join(", ")}${t.made.length > 2 ? ` and ${t.made.length - 2} more` : ""}.` : t.mine ? "" : t.posts ? `You've posted about this ${t.posts === 1 ? "once" : t.posts === 2 ? "twice" : t.posts + " times"}.` : S.knowsPast ? `<span class="up">You haven't made this yet.</span>` : "Add your own account to see whether you've covered this.";
+const forYou = (t) => t.mine ? `Your ${plural(t.mine.posts, "post")} on this got ${than(t.mine.times)}.` : "";
+const seeVideos = (theme, kind = view, least = "3") => { if (view !== kind) go(kind); Object.assign(filter, { theme, q: "", times: least }); tab = "videos"; chose = true; render(); scrollTo(0, 0); };
 function topics() {
   const by = Object.fromEntries(S.videos.map((v) => [v.id, v]));
-  $("#main").innerHTML = tabs() + (S[view].topics.map((t) => `<article class="topic ${t.score >= 70 ? "hot" : t.score >= 40 ? "warm" : ""}" style="--score:${t.score}%"><div class="score" title="Out of 100: how strongly it's breaking out, and on how many channels">${t.score}<small>of 100</small></div><div><h2>${esc(t.name)}</h2>
-    <p class="soft">${plural(t.breakouts, "breakout")} on ${plural(t.channels, "channel")}, from ${plural(t.seen, "video")} on this topic</p>
+  $("#main").innerHTML = tabs() + (S[view].topics.map((t) => `<article class="topic"><div class="name"><h2>${esc(t.name)}</h2>${strength(t)}</div><p class="soft">${broke(t)}.</p>
+    <div class="row"><button data-topic="${esc(t.name)}" ${hasTopic(t.name) ? "disabled" : ""}>${hasTopic(t.name) ? "Saved" : "Save topic"}</button></div><details><summary>Videos and details</summary>
     <ul>${t.examples.slice(0, 3).map((id) => by[id]).map((v) => `<li><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><span>${link(v)} <span class="soft small">${esc(v.channel)}</span></span><span class="num">${times(v.times)} <span class="soft">${short(v.views)}</span></span></li>`).join("")}</ul>
-    <p class="small made">${t.made.length ? `You've made ${t.made.slice(0, 3).map((e) => `${esc(e.title)}${e.views !== null ? ` (${short(e.views)} views)` : ""}`).join(", ")}${t.made.length > 3 ? ` and ${t.made.length - 3} more` : ""}.` : S.knowsPast ? `<span class="up">None of your past episodes match this.</span>` : `<span class="soft">Add your own account to see whether you've covered this.</span>`}${t.mine ? ` Your own ${plural(t.mine.posts, "post")} on this got ${times(t.mine.times)} your normal views.` : ""}</p></div>
-    <div class="row" style="align-self:start"><button data-see="${esc(t.name)}">See videos</button><button data-topic="${esc(t.name)}" ${hasTopic(t.name) ? "disabled" : ""}>${hasTopic(t.name) ? "Saved" : "Save topic"}</button></div></article>`).join("") || `<div class="empty"><b>Nothing is breaking out</b>Choose a longer period above, or run research again.</div>`);
-  $$("[data-see]").forEach((b) => (b.onclick = () => { Object.assign(filter, { theme: b.dataset.see, q: "", times: "3" }); tab = "videos"; render(); scrollTo(0, 0); }));
+    <p>${madeIt(t)} ${forYou(t)}</p><p class="soft small">${t.score} of 100 for how far these videos went above their channels' usual, and on how many channels. Slate found ${plural(t.seen, "video")} on this topic.</p><button data-see="${esc(t.name)}">See all its breakouts</button></details></article>`).join("") || `<div class="empty"><b>Nothing is breaking out</b>Choose a longer period above, or run research again.</div>`);
+  $$("[data-see]").forEach((b) => (b.onclick = () => seeVideos(b.dataset.see)));
   $$("[data-topic]").forEach((b) => (b.onclick = () => add({ title: b.dataset.topic, theme: b.dataset.topic, format: view })));
+}
+
+// The first screen: what to make next, and what's planned for the coming days.
+const dayKey = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
+const dayName = (key, how = { weekday: "long", month: "short", day: "numeric" }) => new Date(key + "T12:00").toLocaleDateString("en", how);
+const dayOptions = (now) => [["", "No day yet"], ...(now && (now < dayKey(0) || now > dayKey(13)) ? [[now, dayName(now)]] : []), ...Array.from({ length: 14 }, (_, n) => [dayKey(n), n === 0 ? "Today" : n === 1 ? "Tomorrow" : dayName(dayKey(n))])].map(([k, l]) => `<option value="${k}" ${k === (now ?? "") ? "selected" : ""}>${l}</option>`).join("");
+const STATUS = [["new", "To write"], ["script", "Script written"], ["made", "Video made"]], statusOptions = (now) => STATUS.map(([k, l]) => `<option value="${k}" ${now === k ? "selected" : ""}>${l}</option>`).join("");
+function week() {
+  if (!S.lastRun) { $("#main").innerHTML = nothing(); advance($("#main .working"), RUN, S.job); return wireEmpty(); }
+  const lately = (name, kind) => S.saved.some((s) => !s.videoId && s.status === "made" && s.theme === name && (s.format ?? "short") === kind && Date.now() - new Date(s.added) < 30 * 864e5); // just made, so it waits a month
+  const free = (kind) => S.picks[kind].filter((t) => !hasTopic(t.name, kind) && !lately(t.name, kind)), other = format === "short" ? "long" : "short"; if (!S.picks[format].length && S.picks[other].length) format = other;
+  const list = free(format).slice(0, 3), o = S.results.openings[0], tip = o && o.posts >= 5 && o.others >= 5 && o.times >= o.rest * 1.5 ? o : null;
+  const now = (t) => t.breakouts ? `${broke(t)} in the last ${plural(S.picks.days, "day")}${t.recent ? `, ${t.recent} of them this week` : ""}.` : "It isn't breaking out on YouTube right now, but your own posts on it do well.";
+  const item = (s) => `<button class="item ${s.status === "made" ? "did" : ""}" data-item="${esc(s.id)}"><b>${esc(s.title)}</b><span class="soft small">${NAMES[s.format ?? "short"]}, ${STATUS.find(([k]) => k === s.status)[1].toLowerCase()}</span></button>`;
+  const line = (when, items, extra = "") => `<div class="planned"><div class="when">${when}</div><div class="what">${items.map(item).join("") || `<span class="soft">Nothing planned</span>`}</div>${extra}</div>`;
+  const late = S.saved.filter((s) => s.day && s.day < dayKey(0) && s.status !== "made"), loose = S.saved.filter((s) => !s.day && s.status !== "made");
+  $("#main").innerHTML = `<div class="bar"><h1 class="grow">This week</h1>${S.picks.short.length && S.picks.long.length ? toggle([["short", "Short form"], ["long", "Long form"]], format) : ""}</div>
+    <section class="block"><h2>Make these next</h2><p class="soft small">Chosen from what's breaking out and how your own posts did. Updated ${ago(S.lastRun.at)}.</p><div class="picks">${list.map((t) => `<article class="pick"><div class="name"><h3>${esc(t.name)}</h3>${strength(t)}</div>
+      <dl><dt>Why now</dt><dd>${now(t)}</dd>${t.mine ? `<dt>For you</dt><dd>${forYou(t)}</dd>` : ""}${madeIt(t) ? `<dt>Made before</dt><dd>${madeIt(t)}</dd>` : ""}</dl>
+      <div class="row"><button class="main" data-pick="${esc(t.name)}">Save for a script</button>${t.breakouts ? `<button data-see="${esc(t.name)}">See videos</button>` : ""}</div></article>`).join("") || `<div class="empty"><b>${S.picks[format].length ? "You've saved every suggestion" : "Nothing stands out yet"}</b>${S.picks[format].length ? "Run research again for new ones." : "Run research with a longer period."}</div>`}</div>
+      ${tip ? `<div class="hint"><p><b>Opening tip: ${esc(tip.name.toLowerCase())}.</b> ${versus(tip)} It's a hint, not a rule.</p><button data-tip>See why</button></div>` : ""}</section>
+    <section class="block"><h2>Your plan</h2><p class="soft small">Put saved topics on the days you want to make them.</p>${late.length ? line(`<b class="said">Not done yet</b>`, late) : ""}${Array.from({ length: 7 }, (_, n) => dayKey(n)).map((d, n) => line(`<b>${n === 0 ? "Today" : dayName(d, { weekday: "short" })}</b><span class="soft small">${dayName(d, { month: "short", day: "numeric" })}</span>`, S.saved.filter((s) => s.day === d), `<button data-day="${d}" aria-label="Add to ${dayName(d)}">Add</button>`)).join("")}
+      ${loose.length ? `<h3>Saved, no day yet</h3><div class="loose">${loose.slice(0, 6).map(item).join("")}</div>${loose.length > 6 ? `<button data-rest>See all ${loose.length}</button>` : ""}` : ""}</section>`;
+  $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
+  $$("[data-pick]").forEach((b) => (b.onclick = guard(async () => { const y = scrollY; await call("/save", { title: b.dataset.pick, theme: b.dataset.pick, format }); await refresh(); scrollTo(0, y); toast("Saved. You can give it a day in Your plan."); })));
+  $$("[data-see]").forEach((b) => (b.onclick = () => seeVideos(b.dataset.see, format)));
+  $$("[data-item]").forEach((b) => (b.onclick = () => itemBox(S.saved.find((s) => s.id === b.dataset.item))));
+  $$("[data-day]").forEach((b) => (b.onclick = () => dayBox(b.dataset.day)));
+  if ($("[data-tip]")) $("[data-tip]").onclick = () => { go("results"); $("#openings").scrollIntoView(); };
+  if ($("[data-rest]")) $("[data-rest]").onclick = () => go("saved");
+}
+const stay = async () => { const y = scrollY; await refresh(); scrollTo(0, y); };
+// Picks a saved topic for a day.
+function dayBox(day) {
+  const d = $("#dialog"), list = S.saved.filter((s) => !s.day && s.status !== "made");
+  d.innerHTML = `<div class="bar"><h2 class="grow">${dayName(day)}</h2><button class="quiet" id="d-no">Close</button></div>${list.length ? `<p class="soft">Which saved topic do you want to make?</p><div class="loose">${list.map((s) => `<button class="item" data-put="${esc(s.id)}"><b>${esc(s.title)}</b><span class="soft small">${NAMES[s.format ?? "short"]}</span></button>`).join("")}</div>` : `<p class="soft">You have no saved topics without a day.</p>`}<button id="d-new">Write a new topic</button>`;
+  if (!d.open) d.showModal(); d.focus(); d.scrollTop = 0; $("#d-no").onclick = () => d.close(); $("#d-new").onclick = () => { d.close(); add({ format, day }); };
+  $$("[data-put]", d).forEach((b) => (b.onclick = guard(async () => { await call("/saved", { id: b.dataset.put, day }); d.close(); await stay(); })));
+}
+// Moves a planned topic, or says how far it is.
+function itemBox(s) {
+  const d = $("#dialog");
+  d.innerHTML = `<h2>${esc(s.title)}</h2><form><label><span>Day</span><select class="wide" id="t-day">${dayOptions(s.day)}</select></label><label><span>Progress</span><select class="wide" id="t-st">${statusOptions(s.status)}</select></label><button type="button" class="quiet flat" id="t-open">Open in Saved</button><div class="row end"><button type="button" id="t-no">Cancel</button><button class="main">Save</button></div></form>`;
+  if (!d.open) d.showModal(); d.focus(); $("#t-no").onclick = () => d.close();
+  const show = () => { d.close(); go("saved"); format = s.format ?? "short"; render(); $(`.saved[data-id="${s.id}"]`)?.scrollIntoView(); }; $("#t-open").onclick = show;
+  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); const status = $("#t-st").value, done = status === "made" && s.status !== "made"; await call("/saved", { id: s.id, day: $("#t-day").value, status }); d.close(); await stay(); if (done) { show(); toast("Well done. Choose which post it was, and Slate tells you how it did."); } });
 }
 
 function videos() {
@@ -274,7 +337,7 @@ function rows() {
 
 function keywords() {
   const table = (title, note, list) => `<section><h2>${title}</h2><p class="soft small">${note}</p>${list.length ? `<div class="scroll"><table><thead><tr><th>Words</th><th class="num">Channels</th><th class="num">Typical views</th></tr></thead><tbody>${list.slice(0, 20).map((k) => `<tr><td><button class="quiet" data-look="${esc(k.text)}" title="Look this up">${esc(k.text)}</button></td><td class="num">${k.channels}</td><td class="num">${short(k.views)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="soft">Nothing repeated across channels yet.</p>`}</section>`;
-  $("#main").innerHTML = `<div class="bar"><h1 class="grow">Keywords</h1>${toggle([["short", "Short form"], ["long", "Long form"]], format)}</div><form class="bar" id="look"><input class="grow" id="q" required maxlength="100" aria-label="Keyword" placeholder="Look up a keyword, such as guy best friend"><button class="main" ${S.hasKey ? "" : "disabled"}>Look up</button><span class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 searches left today</span></form>
+  $("#main").innerHTML = `<div class="bar head"><h1 class="grow">Explore</h1>${exploring()}<div class="light">${toggle([["short", "In short form"], ["long", "In long form"]], format)}</div></div><form class="bar" id="look"><input class="grow" id="q" required maxlength="100" aria-label="Keyword" placeholder="Look up a keyword, such as guy best friend"><button class="main" ${S.hasKey ? "" : "disabled"}>Look up</button><span class="soft small">${Math.max(0, 100 - S.usage.searches)} of about 100 searches left today</span></form>
     ${S.keywords.filter((k) => (k.format ?? "short") === format).slice(0, 8).map((k) => `<article class="report"><h2>${esc(k.q)}</h2><div class="facts"><span><b>${short(k.medianViews)}</b>typical views</span><span><b>${short(k.perDay)}</b>typical views a day</span><span><b>${Math.round(k.smallShare * 100)}%</b>from channels under 10K</span><span><b>${k.videos}</b>videos checked</span></div>
       <p>${k.videos < 10 ? "Very few recent videos. Either it's open, or nobody is looking." : k.medianViews >= 20000 && k.smallShare >= 0.3 ? "Good views, and small channels get in. Worth making." : k.medianViews >= 20000 ? "Good views, but mostly from bigger channels. You need a fresh angle." : k.smallShare >= 0.5 ? "Easy to get into, but views are low." : "Low views for the competition. Probably skip it."}</p>
       ${k.top.slice(0, 3).map((v) => `<div class="small">${link(v)} <span class="soft">${esc(v.channel)}, ${short(v.views)}</span></div>`).join("")}</article>`).join("")}
@@ -345,7 +408,7 @@ function runBox() {
 }
 // Ready-made niches: the searches are already worked out, so there's nothing to describe.
 const readyList = () => `<div class="chips">${S.ready.map((r) => `<button type="button" data-ready="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>`;
-const wireReady = (el = document) => $$("[data-ready]", el).forEach((b) => (b.onclick = guard(async () => { const { id } = await call("/ready", { id: b.dataset.ready }); if ($("#dialog").open) $("#dialog").close(); await open(id, "short"); if (S.hasKey) runBox(); else toast("The niche is ready. Add your YouTube key to fill it."); })));
+const wireReady = (el = document) => $$("[data-ready]", el).forEach((b) => (b.onclick = guard(async () => { const { id } = await call("/ready", { id: b.dataset.ready }); if ($("#dialog").open) $("#dialog").close(); await open(id, "week"); if (S.hasKey) runBox(); else toast("The niche is ready. Add your YouTube key to fill it."); })));
 const runNow = async (how = {}) => { const r = await call("/run", how); if (r.clash) return clashBox(r.clash, () => runNow({ ...how, keep: true })); S.job.running = true; await follow(); };
 // The channels that came up, best first, with the first five ticked.
 function pickBox(g, about, mine) {
@@ -370,9 +433,9 @@ function review(g) {
 
 function add(start = {}) {
   const d = $("#dialog");
-  d.innerHTML = `<h2>Save a topic</h2><form><label><span>Topic</span><input class="wide" id="a-title" required maxlength="300" value="${esc(start.title)}"></label><label><span>For</span><select id="a-format"><option value="short">Short form</option><option value="long" ${start.format === "long" ? "selected" : ""}>Long form</option></select></label><label><span>Link, if it came from somewhere</span><input class="wide" id="a-url" type="url" placeholder="Instagram, TikTok, Reddit…"></label><label><span>Your angle</span><textarea id="a-note" rows="3"></textarea></label><div class="row end"><button type="button" id="a-no">Cancel</button><button class="main">Save topic</button></div></form>`;
+  d.innerHTML = `<h2>Save a topic</h2><form><label><span>Topic</span><input class="wide" id="a-title" required maxlength="300" value="${esc(start.title)}"></label><label><span>For</span><select id="a-format"><option value="short">Short form</option><option value="long" ${start.format === "long" ? "selected" : ""}>Long form</option></select></label><label><span>Link, if it came from somewhere</span><input class="wide" id="a-url" type="url" placeholder="Instagram, TikTok, Reddit…"></label><label><span>Day to make it</span><select id="a-day">${dayOptions(start.day)}</select></label><label><span>Your angle</span><textarea id="a-note" rows="3"></textarea></label><div class="row end"><button type="button" id="a-no">Cancel</button><button class="main">Save topic</button></div></form>`;
   $("#a-no").onclick = () => d.close(); d.showModal();
-  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); await call("/save", { title: $("#a-title").value, url: $("#a-url").value, note: $("#a-note").value, theme: start.theme, format: $("#a-format").value }); d.close(); await refresh(); toast("Saved."); });
+  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); await call("/save", { title: $("#a-title").value, url: $("#a-url").value, note: $("#a-note").value, theme: start.theme, format: $("#a-format").value, day: $("#a-day").value }); d.close(); await refresh(); toast("Saved."); });
 }
 const middle = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
 const lasts = (n) => (n < 60 ? `${n} sec` : `${Math.round(n / 60)} min`);
@@ -389,21 +452,28 @@ function why(s) {
     ${t ? `<p class="small">${t.made.length ? `You've made ${t.made.slice(0, 3).map((e) => esc(e.title)).join(", ")}${t.made.length > 3 ? ` and ${t.made.length - 3} more` : ""}.` : S.knowsPast ? `<span class="up">None of your past episodes match this.</span>` : ""}</p>` : ""}<h3>${hits.length ? "Breaking out now" : "Videos on this, none breaking out right now"}</h3>${examples(show)}${s.theme ? `<button data-all="${esc(s.theme)}">See all ${plural(on.length, "video")}</button>` : ""}` : "";
   return first + second || `<p class="soft">${S.lastRun ? "The latest research has no videos on this." : "Run research to see videos on this."} <button class="inline" data-key>Look it up in Keywords</button></p>`;
 }
+// Once a topic is made: which post it became, and how that did.
+function didIt(s) {
+  const posts = [...S.results.posts].sort((a, b) => new Date(b.published) - new Date(a.published)), taken = new Set(S.saved.filter((x) => x !== s && x.post).map((x) => x.post.id)), list = posts.filter((p) => !taken.has(p.id)).slice(0, 40);
+  if (s.post) return `<div class="did-it"><b>${s.post.times === null || s.post.times === undefined ? "Slate can't compare this post yet" : `It got ${than(s.post.times)}`}</b><p class="small">${out(s.post.url, s.post.title || "Post without a caption")} <span class="soft">${short(s.post.views)} views</span></p><button class="quiet flat" data-unlink>Choose another post</button></div>`;
+  return `<div class="did-it"><b>Did it work?</b>${list.length ? `<p class="small">Choose the post you made from this, and Slate shows how it did.</p><select class="wide" data-set="post" aria-label="Which post was it?"><option value="">Choose the post</option>${list.map((p) => `<option value="${esc(p.id)}">${esc(`${new Date(p.published).toLocaleDateString("en", { month: "short", day: "numeric" })}: ${(p.title || "Post without a caption").slice(0, 70)}`)}</option>`).join("")}</select><p class="soft small">Not in the list? Press Update now in My posts.</p>` : `<p class="small">Add your own account under Niche and accounts in the profile menu, and Slate can show how the post did.</p>`}</div>`;
+}
 function saved() {
   const q = (s) => encodeURIComponent(s.theme || s.title);
-  $("#main").innerHTML = `<div class="bar"><h1>Saved for scripts</h1><span class="soft grow">Ask Claude to write from this list.</span>${toggle([["short", "Short form"], ["long", "Long form"]], format)}<button id="own">Add a topic</button></div>` + (S.saved.filter((s) => (s.format ?? "short") === format).map((s) => `<article class="saved" data-id="${s.id}"><h2>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title)}</h2>
+  $("#main").innerHTML = `<div class="bar"><h1>Saved for scripts</h1><span class="soft grow">Ask Claude to write from this list.</span>${toggle([["short", "Short form"], ["long", "Long form"]], format)}<button id="own">Add a topic</button></div>` + (S.saved.filter((s) => (s.format ?? "short") === format).sort((a, b) => (a.status === "made") - (b.status === "made")).map((s) => `<article class="saved" data-id="${s.id}"><h2>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title)}</h2>
     <p class="soft small">${[s.theme !== s.title && s.theme, s.channel, s.views && short(s.views) + " views", s.times && `${s.times.toFixed(1)}× usual when saved`, s.added && `${s.views || s.channel ? "saved" : "Saved"} ${ago(s.added)}`].filter(Boolean).map(esc).join(", ")}</p>
-    ${s.videoId ? `<a class="cover" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(s.videoId)}/mqdefault.jpg"></a>` : ""}${why(s)}
+    ${s.videoId ? `<a class="cover" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(s.videoId)}/mqdefault.jpg"></a>` : ""}${s.status === "made" ? didIt(s) : ""}<details><summary>Why it's worth making</summary>${why(s)}</details>
     <h3>Your angle</h3><textarea rows="2" aria-label="Your angle" placeholder="What would you say about this that others haven't?">${esc(s.note)}</textarea>
-    <div class="row"><select aria-label="Progress">${[["new", "To write"], ["script", "Script written"], ["made", "Video made"]].map(([k, l]) => `<option value="${k}" ${s.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <div class="row"><select data-set="status" aria-label="Progress">${statusOptions(s.status)}</select><select data-set="day" aria-label="Day to make it">${dayOptions(s.day)}</select>
     <span class="small soft grow">Look on <a href="https://www.tiktok.com/search?q=${q(s)}" target="_blank" rel="noopener noreferrer">TikTok</a>, <a href="https://www.reddit.com/search/?q=${q(s)}&sort=top&t=month" target="_blank" rel="noopener noreferrer">Reddit</a> or <a href="https://trends.google.com/trends/explore?q=${q(s)}" target="_blank" rel="noopener noreferrer">Google Trends</a></span><button class="quiet" data-rm>Remove</button></div></article>`).join("") || `<div class="empty"><b>Nothing saved for ${NAMES[format].toLowerCase()} yet</b>Save videos and topics you want scripts for.</div>`);
   $("#own").onclick = () => add({ format });
   $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
   $$(".saved").forEach((el) => { const id = el.dataset.id;
-    if ($("[data-all]", el)) $("[data-all]", el).onclick = (e) => { const theme = e.currentTarget.dataset.all; go(format); Object.assign(filter, { theme, times: "0" }); tab = "videos"; render(); };
+    if ($("[data-all]", el)) $("[data-all]", el).onclick = (e) => seeVideos(e.currentTarget.dataset.all, format, "0");
     if ($("[data-key]", el)) $("[data-key]", el).onclick = () => { go("keywords"); $("#q").value = S.saved.find((x) => x.id === id).title.slice(0, 100); $("#q").focus(); };
     $("textarea", el).onchange = guard(async (e) => { await call("/saved", { id, note: e.target.value }); await load(); });
-    $("select", el).onchange = guard(async (e) => { await call("/saved", { id, status: e.target.value }); await load(); });
+    $$("[data-set]", el).forEach((x) => (x.onchange = guard(async () => { await call("/saved", { id, [x.dataset.set]: x.value }); await stay(); })));
+    if ($("[data-unlink]", el)) $("[data-unlink]", el).onclick = guard(async () => { await call("/saved", { id, post: "" }); await stay(); });
     $("[data-rm]", el).onclick = guard(async () => { const { undo } = await call("/saved", { id, remove: true }); await refresh(); toast("Removed.", undo); }); });
 }
 
@@ -426,7 +496,7 @@ function settings() {
   if ($("#drop")) $("#drop").onclick = guard(async () => { if (!confirm("Remove your YouTube key? Research stops until you add one again.")) return; await call("/key", { remove: true }); await refresh(); });
   if ($("#ig")) $("#ig").onclick = instagramBox;
   if ($("#ig-off")) $("#ig-off").onclick = ownerOnPhone() ? disconnectInstagram : guard(async () => { if (!confirm("Disconnect Instagram? To connect again you'll need a new token.")) return; await call("/instagram", { remove: true }); await refresh(); });
-  if ($("#gone")) $("#gone").onclick = guard(async () => { if (!confirm(`Remove ${S.channel} and everything saved for it? This can't be undone.`)) return; const { id } = await call("/channel", { remove: true }); await open(id, "short"); });
+  if ($("#gone")) $("#gone").onclick = guard(async () => { if (!confirm(`Remove ${S.channel} and everything saved for it? This can't be undone.`)) return; const { id } = await call("/channel", { remove: true }); await open(id, "week"); });
   if ($("#back")) $("#back").onclick = guard(async () => { await call("/hide", { reset: true }); await refresh(); });
   const lines = (id) => $(id)?.value.split("\n") ?? [];
   $("#set").onsubmit = guard(async (e) => { e.preventDefault(); await call("/settings", { words: lines("#s-w"), topics: lines("#s-t"), searches: lines("#s-q"), longSearches: lines("#s-l"), exclude: lines("#s-x"), days: $("#s-d").value, daily: $("#s-a").checked }); await refresh(); toast("Saved. The next run uses these."); });
