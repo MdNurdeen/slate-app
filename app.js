@@ -272,10 +272,7 @@ function topics() {
   $$("[data-topic]").forEach((b) => (b.onclick = () => add({ title: b.dataset.topic, theme: b.dataset.topic, format: view })));
 }
 
-// The first screen: what to make next, and what's planned for the coming days.
-const dayKey = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
-const dayName = (key, how = { weekday: "long", month: "short", day: "numeric" }) => new Date(key + "T12:00").toLocaleDateString("en", how);
-const dayOptions = (now) => [["", "No day yet"], ...(now && (now < dayKey(0) || now > dayKey(13)) ? [[now, dayName(now)]] : []), ...Array.from({ length: 14 }, (_, n) => [dayKey(n), n === 0 ? "Today" : n === 1 ? "Tomorrow" : dayName(dayKey(n))])].map(([k, l]) => `<option value="${k}" ${k === (now ?? "") ? "selected" : ""}>${l}</option>`).join("");
+// The first screen: what to make next.
 const STATUS = [["new", "To write"], ["script", "Script written"], ["made", "Video made"]], statusOptions = (now) => STATUS.map(([k, l]) => `<option value="${k}" ${now === k ? "selected" : ""}>${l}</option>`).join("");
 function week() {
   if (!S.lastRun) { $("#main").innerHTML = nothing(); advance($("#main .working"), RUN, S.job); return wireEmpty(); }
@@ -283,41 +280,17 @@ function week() {
   const free = (kind) => S.picks[kind].filter((t) => !hasTopic(t.name, kind) && !lately(t.name, kind)), other = format === "short" ? "long" : "short"; if (!S.picks[format].length && S.picks[other].length) format = other;
   const list = free(format).slice(0, 3), o = S.results.openings[0], tip = o && o.posts >= 5 && o.others >= 5 && o.times >= o.rest * 1.5 ? o : null;
   const now = (t) => t.breakouts ? `${broke(t)} in the last ${plural(S.picks.days, "day")}${t.recent ? `, ${t.recent} of them this week` : ""}.` : "It isn't breaking out on YouTube right now, but your own posts on it do well.";
-  const item = (s) => `<button class="item ${s.status === "made" ? "did" : ""}" data-item="${esc(s.id)}"><b>${esc(s.title)}</b><span class="soft small">${NAMES[s.format ?? "short"]}, ${STATUS.find(([k]) => k === s.status)[1].toLowerCase()}</span></button>`;
-  const line = (when, items, extra = "") => `<div class="planned"><div class="when">${when}</div><div class="what">${items.map(item).join("") || `<span class="soft">Nothing planned</span>`}</div>${extra}</div>`;
-  const late = S.saved.filter((s) => s.day && s.day < dayKey(0) && s.status !== "made"), loose = S.saved.filter((s) => !s.day && s.status !== "made");
   $("#main").innerHTML = `<div class="bar"><h1 class="grow">This week</h1>${S.picks.short.length && S.picks.long.length ? toggle([["short", "Short form"], ["long", "Long form"]], format) : ""}</div>
     <section class="block"><h2>Make these next</h2><p class="soft small">Chosen from what's breaking out and how your own posts did. Updated ${ago(S.lastRun.at)}.</p><div class="picks">${list.map((t) => `<article class="pick"><div class="name"><h3>${esc(t.name)}</h3>${strength(t)}</div>
       <dl><dt>Why now</dt><dd>${now(t)}</dd>${t.mine ? `<dt>For you</dt><dd>${forYou(t)}</dd>` : ""}${madeIt(t) ? `<dt>Made before</dt><dd>${madeIt(t)}</dd>` : ""}</dl>
       <div class="row"><button class="main" data-pick="${esc(t.name)}">Save for a script</button>${t.breakouts ? `<button data-see="${esc(t.name)}">See videos</button>` : ""}</div></article>`).join("") || `<div class="empty"><b>${S.picks[format].length ? "You've saved every suggestion" : "Nothing stands out yet"}</b>${S.picks[format].length ? "Run research again for new ones." : "Run research with a longer period."}</div>`}</div>
-      ${tip ? `<div class="hint"><p><b>Opening tip: ${esc(tip.name.toLowerCase())}.</b> ${versus(tip)} It's a hint, not a rule.</p><button data-tip>See why</button></div>` : ""}</section>
-    <section class="block"><h2>Your plan</h2><p class="soft small">Put saved topics on the days you want to make them.</p>${late.length ? line(`<b class="said">Not done yet</b>`, late) : ""}${Array.from({ length: 7 }, (_, n) => dayKey(n)).map((d, n) => line(`<b>${n === 0 ? "Today" : dayName(d, { weekday: "short" })}</b><span class="soft small">${dayName(d, { month: "short", day: "numeric" })}</span>`, S.saved.filter((s) => s.day === d), `<button data-day="${d}" aria-label="Add to ${dayName(d)}">Add</button>`)).join("")}
-      ${loose.length ? `<h3>Saved, no day yet</h3><div class="loose">${loose.slice(0, 6).map(item).join("")}</div>${loose.length > 6 ? `<button data-rest>See all ${loose.length}</button>` : ""}` : ""}</section>`;
+      ${tip ? `<div class="hint"><p><b>Opening tip: ${esc(tip.name.toLowerCase())}.</b> ${versus(tip)} It's a hint, not a rule.</p><button data-tip>See why</button></div>` : ""}</section>`;
   $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
-  $$("[data-pick]").forEach((b) => (b.onclick = guard(async () => { const y = scrollY; await call("/save", { title: b.dataset.pick, theme: b.dataset.pick, format }); await refresh(); scrollTo(0, y); toast("Saved. You can give it a day in Your plan."); })));
+  $$("[data-pick]").forEach((b) => (b.onclick = guard(async () => { const y = scrollY; await call("/save", { title: b.dataset.pick, theme: b.dataset.pick, format }); await refresh(); scrollTo(0, y); toast("Added to your Saved list."); })));
   $$("[data-see]").forEach((b) => (b.onclick = () => seeVideos(b.dataset.see, format)));
-  $$("[data-item]").forEach((b) => (b.onclick = () => itemBox(S.saved.find((s) => s.id === b.dataset.item))));
-  $$("[data-day]").forEach((b) => (b.onclick = () => dayBox(b.dataset.day)));
   if ($("[data-tip]")) $("[data-tip]").onclick = () => { go("results"); $("#openings").scrollIntoView(); };
-  if ($("[data-rest]")) $("[data-rest]").onclick = () => go("saved");
 }
 const stay = async () => { const y = scrollY; await refresh(); scrollTo(0, y); };
-// Picks a saved topic for a day.
-function dayBox(day) {
-  const d = $("#dialog"), list = S.saved.filter((s) => !s.day && s.status !== "made");
-  d.innerHTML = `<div class="bar"><h2 class="grow">${dayName(day)}</h2><button class="quiet" id="d-no">Close</button></div>${list.length ? `<p class="soft">Which saved topic do you want to make?</p><div class="loose">${list.map((s) => `<button class="item" data-put="${esc(s.id)}"><b>${esc(s.title)}</b><span class="soft small">${NAMES[s.format ?? "short"]}</span></button>`).join("")}</div>` : `<p class="soft">You have no saved topics without a day.</p>`}<button id="d-new">Write a new topic</button>`;
-  if (!d.open) d.showModal(); d.focus(); d.scrollTop = 0; $("#d-no").onclick = () => d.close(); $("#d-new").onclick = () => { d.close(); add({ format, day }); };
-  $$("[data-put]", d).forEach((b) => (b.onclick = guard(async () => { await call("/saved", { id: b.dataset.put, day }); d.close(); await stay(); })));
-}
-// Moves a planned topic, or says how far it is.
-function itemBox(s) {
-  const d = $("#dialog");
-  d.innerHTML = `<h2>${esc(s.title)}</h2><form><label><span>Day</span><select class="wide" id="t-day">${dayOptions(s.day)}</select></label><label><span>Progress</span><select class="wide" id="t-st">${statusOptions(s.status)}</select></label><button type="button" class="quiet flat" id="t-open">Open in Saved</button><div class="row end"><button type="button" id="t-no">Cancel</button><button class="main">Save</button></div></form>`;
-  if (!d.open) d.showModal(); d.focus(); $("#t-no").onclick = () => d.close();
-  const show = () => { d.close(); go("saved"); format = s.format ?? "short"; render(); $(`.saved[data-id="${s.id}"]`)?.scrollIntoView(); }; $("#t-open").onclick = show;
-  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); const status = $("#t-st").value, done = status === "made" && s.status !== "made"; await call("/saved", { id: s.id, day: $("#t-day").value, status }); d.close(); await stay(); if (done) { show(); toast("Well done. Choose which post it was, and Slate tells you how it did."); } });
-}
-
 function videos() {
   const opt = (o, v) => o.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("");
   $("#main").innerHTML = tabs() + `<div class="bar filters"><input class="grow" type="search" data-f="q" aria-label="Filter by words" placeholder="Filter by title or channel" value="${esc(filter.q)}">
@@ -433,9 +406,9 @@ function review(g) {
 
 function add(start = {}) {
   const d = $("#dialog");
-  d.innerHTML = `<h2>Save a topic</h2><form><label><span>Topic</span><input class="wide" id="a-title" required maxlength="300" value="${esc(start.title)}"></label><label><span>For</span><select id="a-format"><option value="short">Short form</option><option value="long" ${start.format === "long" ? "selected" : ""}>Long form</option></select></label><label><span>Link, if it came from somewhere</span><input class="wide" id="a-url" type="url" placeholder="Instagram, TikTok, Reddit…"></label><label><span>Day to make it</span><select id="a-day">${dayOptions(start.day)}</select></label><label><span>Your angle</span><textarea id="a-note" rows="3"></textarea></label><div class="row end"><button type="button" id="a-no">Cancel</button><button class="main">Save topic</button></div></form>`;
+  d.innerHTML = `<h2>Save a topic</h2><form><label><span>Topic</span><input class="wide" id="a-title" required maxlength="300" value="${esc(start.title)}"></label><label><span>For</span><select id="a-format"><option value="short">Short form</option><option value="long" ${start.format === "long" ? "selected" : ""}>Long form</option></select></label><label><span>Link, if it came from somewhere</span><input class="wide" id="a-url" type="url" placeholder="Instagram, TikTok, Reddit…"></label><label><span>Your angle</span><textarea id="a-note" rows="3"></textarea></label><div class="row end"><button type="button" id="a-no">Cancel</button><button class="main">Save topic</button></div></form>`;
   $("#a-no").onclick = () => d.close(); d.showModal();
-  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); await call("/save", { title: $("#a-title").value, url: $("#a-url").value, note: $("#a-note").value, theme: start.theme, format: $("#a-format").value, day: $("#a-day").value }); d.close(); await refresh(); toast("Saved."); });
+  $("form", d).onsubmit = guard(async (e) => { e.preventDefault(); await call("/save", { title: $("#a-title").value, url: $("#a-url").value, note: $("#a-note").value, theme: start.theme, format: $("#a-format").value }); d.close(); await refresh(); toast("Saved."); });
 }
 const middle = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
 const lasts = (n) => (n < 60 ? `${n} sec` : `${Math.round(n / 60)} min`);
@@ -464,7 +437,7 @@ function saved() {
     <p class="soft small">${[s.theme !== s.title && s.theme, s.channel, s.views && short(s.views) + " views", s.times && `${s.times.toFixed(1)}× usual when saved`, s.added && `${s.views || s.channel ? "saved" : "Saved"} ${ago(s.added)}`].filter(Boolean).map(esc).join(", ")}</p>
     ${s.videoId ? `<a class="cover" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(s.videoId)}/mqdefault.jpg"></a>` : ""}${s.status === "made" ? didIt(s) : ""}<details><summary>Why it's worth making</summary>${why(s)}</details>
     <h3>Your angle</h3><textarea rows="2" aria-label="Your angle" placeholder="What would you say about this that others haven't?">${esc(s.note)}</textarea>
-    <div class="row"><select data-set="status" aria-label="Progress">${statusOptions(s.status)}</select><select data-set="day" aria-label="Day to make it">${dayOptions(s.day)}</select>
+    <div class="row"><select data-set="status" aria-label="Progress">${statusOptions(s.status)}</select>
     <span class="small soft grow">Look on <a href="https://www.tiktok.com/search?q=${q(s)}" target="_blank" rel="noopener noreferrer">TikTok</a>, <a href="https://www.reddit.com/search/?q=${q(s)}&sort=top&t=month" target="_blank" rel="noopener noreferrer">Reddit</a> or <a href="https://trends.google.com/trends/explore?q=${q(s)}" target="_blank" rel="noopener noreferrer">Google Trends</a></span><button class="quiet" data-rm>Remove</button></div></article>`).join("") || `<div class="empty"><b>Nothing saved for ${NAMES[format].toLowerCase()} yet</b>Save videos and topics you want scripts for.</div>`);
   $("#own").onclick = () => add({ format });
   $$("[data-t]").forEach((b) => (b.onclick = () => { format = b.dataset.t; render(); }));
