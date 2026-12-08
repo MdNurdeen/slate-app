@@ -55,13 +55,14 @@ function toast(t, undo) { ($("#dialog").open ? $("#dialog") : document.body).app
   const b = document.createElement("button"), from = current; b.textContent = "Undo"; note.append(b);
   b.onclick = guard(async () => { if (current !== from) throw new Error("Switch back to that channel first."); await call("/undo", { undo }); note.hidden = true; const y = scrollY; await refresh(); scrollTo(0, y); });
 }
-const guard = (fn) => async (e) => { const b = e?.submitter ?? (e?.currentTarget?.tagName === "BUTTON" ? e.currentTarget : null); if (b) b.disabled = true; try { await fn(e); } catch (err) { toast(err.message); } finally { if (b?.isConnected) b.disabled = b.id === "run" && S.job.running; } };
+const guard = (fn) => async (e) => { const b = e?.submitter ?? (e?.currentTarget?.tagName === "BUTTON" ? e.currentTarget : null); if (b) b.disabled = true; try { await fn(e); } catch (err) { toast(err.message); } finally { if (b?.isConnected) b.disabled = b.id === "run" && Boolean(S?.job.running); } };
 const short = (n) => n === null || n === undefined ? "n/a" : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 const times = (t) => t === null || t === undefined ? `<span class="soft" title="Too few recent videos to compare">n/a</span>` : `<span class="${t >= 3 ? "up" : ""}">${t >= 10 ? Math.round(t) : t.toFixed(1)}×</span>`;
 const ago = (d) => { const n = Math.floor((Date.now() - new Date(d)) / 864e5); return n < 1 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
 const link = (v) => `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener noreferrer">${esc(v.title)}</a>`;
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const isSaved = (id) => S.saved.some((s) => s.videoId === id);
+const hasTopic = (name) => S.saved.some((s) => !s.videoId && s.theme === name && (s.format ?? "short") === view);
 const saveBtn = (v) => `<button data-save="${esc(v.id)}" ${isSaved(v.id) ? "disabled" : ""}>${isSaved(v.id) ? "Saved" : "Save"}</button>`;
 
 // Shows that something is happening, what it is and how far along. `stages` are [name, where it starts], from 0 to 1.
@@ -74,8 +75,10 @@ function advance(el, stages, now) {
 }
 async function load() {
   const was = S?.job.running; S = await call("/state"); loaded = Date.now(); current = S.id; chrome(); clearTimeout(timer);
-  advance($("#main .working"), RUN, S.job); if (S.job.running) timer = setTimeout(guard(load), 1500); else if (was) { range = 0; S = await call("/state"); if (view !== "settings") render(); toast(S.job.error || (S.job.profile === S.id ? `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.` : `Research finished for ${S.job.name}.`)); }
+  advance($("#main .working"), RUN, S.job); if (S.job.running) timer = setTimeout(follow, 1500); else if (was) { range = 0; S = await call("/state"); if (view !== "settings") render(); toast(S.job.error || (S.job.profile === S.id ? `Research finished. ${plural(S.videos.filter((v) => v.breakout).length, "breakout video")} found.` : `Research finished for ${S.job.name}.`)); }
 }
+// A phone often loses its connection for a moment, so a missed check on the research is tried again.
+async function follow() { try { await load(); } catch (e) { if (S) timer = setTimeout(follow, 5000); else toast(e.message); } }
 async function refresh() { await load(); render(); }
 function chrome() {
   $("#channel").innerHTML = `<button id="pick" aria-haspopup="dialog" title="Switch channel"><span>${esc(S.channel)}</span></button>`; $("#pick").onclick = menu;
@@ -175,7 +178,8 @@ async function peopleBox(made) {
   $$("[data-cancel]", d).forEach((b) => (b.onclick = guard(async () => { await call("/uninvite", { id: b.dataset.cancel }); await peopleBox(); })));
   $$("[data-away]", d).forEach((b) => (b.onclick = guard(async () => { if (!confirm(`Remove ${nameOf(b.dataset.away)}? This deletes their account and everything they've saved. It can't be undone.`)) return; await call("/person", { remove: b.dataset.away }); await peopleBox(); })));
 }
-async function signOut() { await call("/logout", {}); localStorage.removeItem("slate-login"); localStorage.removeItem("slate-channel"); current = ""; signIn("login"); }
+// Signing out always works on this phone, even when the Mac can't be reached.
+async function signOut() { await call("/logout", {}).catch(() => {}); localStorage.removeItem("slate-login"); localStorage.removeItem("slate-channel"); current = ""; signIn("login"); }
 const EXAMPLE = "Example: documentaries. Or say more: budgeting for students, first credit cards, paying off debt. No crypto.";
 function addChannel() {
   const d = $("#dialog");
@@ -246,7 +250,7 @@ function topics() {
     <p class="soft">${plural(t.breakouts, "breakout")} on ${plural(t.channels, "channel")}, from ${plural(t.seen, "video")} on this topic</p>
     <ul>${t.examples.slice(0, 3).map((id) => by[id]).map((v) => `<li><img loading="lazy" alt="" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg"><span>${link(v)} <span class="soft small">${esc(v.channel)}</span></span><span class="num">${times(v.times)} <span class="soft">${short(v.views)}</span></span></li>`).join("")}</ul>
     <p class="small made">${t.made.length ? `You've made ${t.made.slice(0, 3).map((e) => `${esc(e.title)}${e.views !== null ? ` (${short(e.views)} views)` : ""}`).join(", ")}${t.made.length > 3 ? ` and ${t.made.length - 3} more` : ""}.` : S.knowsPast ? `<span class="up">None of your past episodes match this.</span>` : `<span class="soft">Add your own account to see whether you've covered this.</span>`}${t.mine ? ` Your own ${plural(t.mine.posts, "post")} on this got ${times(t.mine.times)} your normal views.` : ""}</p></div>
-    <div class="row" style="align-self:start"><button data-see="${esc(t.name)}">See videos</button><button data-topic="${esc(t.name)}">Save topic</button></div></article>`).join("") || `<div class="empty"><b>Nothing is breaking out</b>Choose a longer period above, or run research again.</div>`);
+    <div class="row" style="align-self:start"><button data-see="${esc(t.name)}">See videos</button><button data-topic="${esc(t.name)}" ${hasTopic(t.name) ? "disabled" : ""}>${hasTopic(t.name) ? "Saved" : "Save topic"}</button></div></article>`).join("") || `<div class="empty"><b>Nothing is breaking out</b>Choose a longer period above, or run research again.</div>`);
   $$("[data-see]").forEach((b) => (b.onclick = () => { Object.assign(filter, { theme: b.dataset.see, q: "", times: "3" }); tab = "videos"; render(); scrollTo(0, 0); }));
   $$("[data-topic]").forEach((b) => (b.onclick = () => add({ title: b.dataset.topic, theme: b.dataset.topic, format: view })));
 }
@@ -301,7 +305,7 @@ function accounts() {
     ${S.canLearn && !(S.niche && (S.niche.wide || !hasNiche())) ? `<section class="block teach"><div class="grow"><h2>${hasNiche() ? "Adjust the searches from these accounts" : "Work out the niche"}</h2><p class="soft">${hasNiche() && S.newSources ? "Some of these accounts haven't been used yet. " : ""}Slate reads their recent posts and suggests what to search for. You check it before anything changes.</p></div><button class="main" id="learn">${hasNiche() ? "Suggest searches" : "Work out the niche"}</button></section>` : ""}
     ${S.standouts.length ? `<section class="block"><h2>Standing out on Instagram</h2><p class="soft small">Posts from your reference accounts that got at least twice what the same account usually gets.</p>${S.standouts.map((p, i) => `<div class="post"><div class="grow">${out(p.url, p.text.split("\n")[0].slice(0, 110) || "Post without a caption")}<div class="soft small">@${esc(p.username)}, ${ago(p.published)}</div></div><span class="num">${times(p.times)} <span class="soft">${short(p.count)} ${p.kind}</span></span><button data-post="${i}" ${S.saved.some((x) => x.url === p.url) ? "disabled" : ""}>${S.saved.some((x) => x.url === p.url) ? "Saved" : "Save"}</button></div>`).join("")}</section>` : ""}
     ${ideas.length ? `<section class="block"><h2>YouTube channels with breakouts in your niche</h2><div class="scroll"><table class="cards"><tbody>${ideas.map((c) => `<tr><td>${out(profileUrl("youtube", c), c.name)}</td><td class="num">${short(c.subs)} subscribers</td><td class="num">${plural(c.n, "breakout")}</td><td class="num act"><button data-add="${esc(c.id)}">Add</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
-  const act = (path, body) => guard(async (e) => { e.preventDefault(); const { undo } = await call(path, body()); await refresh(); if (undo) toast("Removed.", undo); });
+  const act = (path, body) => guard(async (e) => { e.preventDefault(); const { undo } = await call(path, body()), typed = $("#about")?.value; await refresh(); if (typed !== undefined && $("#about")) $("#about").value = typed; if (undo) toast("Removed.", undo); });
   $("#describe").onsubmit = guard(async (e) => { e.preventDefault(); if (S.niche) return find($("#about").value.trim()); const g = await call("/describe", { about: $("#about").value }); await load(); review(g); });
   $("#track").onsubmit = act("/track", () => ({ platform: $("#site").value, handle: $("#handle").value }));
   // The first time someone links their YouTube or a connected Instagram, Slate looks for channels like it straight away.
@@ -342,7 +346,7 @@ function runBox() {
 // Ready-made niches: the searches are already worked out, so there's nothing to describe.
 const readyList = () => `<div class="chips">${S.ready.map((r) => `<button type="button" data-ready="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>`;
 const wireReady = (el = document) => $$("[data-ready]", el).forEach((b) => (b.onclick = guard(async () => { const { id } = await call("/ready", { id: b.dataset.ready }); if ($("#dialog").open) $("#dialog").close(); await open(id, "short"); if (S.hasKey) runBox(); else toast("The niche is ready. Add your YouTube key to fill it."); })));
-const runNow = async (how = {}) => { const r = await call("/run", how); if (r.clash) return clashBox(r.clash, () => runNow({ ...how, keep: true })); S.job.running = true; await load(); };
+const runNow = async (how = {}) => { const r = await call("/run", how); if (r.clash) return clashBox(r.clash, () => runNow({ ...how, keep: true })); S.job.running = true; await follow(); };
 // The channels that came up, best first, with the first five ticked.
 function pickBox(g, about, mine) {
   const d = $("#dialog"), before = S.tracked.length + S.social.filter((a) => a.platform === "instagram").length;
@@ -418,10 +422,10 @@ function settings() {
   if ($("#add-key")) $("#add-key").onclick = keyBox;
   $("#name").onsubmit = guard(async (e) => { e.preventDefault(); await call("/channel", { rename: true, name: $("#n-n").value }); await refresh(); toast("Renamed."); });
   if ($("#pass")) $("#pass").onsubmit = guard(async (e) => { e.preventDefault(); await call("/password", { password: $("#p").value }); await refresh(); toast("Password saved."); });
-  if ($("#p-off")) $("#p-off").onclick = guard(async () => { await call("/password", { off: true }); await refresh(); toast("Phone access is off."); });
-  if ($("#drop")) $("#drop").onclick = guard(async () => { await call("/key", { remove: true }); await refresh(); });
+  if ($("#p-off")) $("#p-off").onclick = guard(async () => { if (!confirm("Turn off phone access? It signs out your phones, closes Slate to everyone you've invited, and you'll need to choose a password again.")) return; await call("/password", { off: true }); await refresh(); toast("Phone access is off."); });
+  if ($("#drop")) $("#drop").onclick = guard(async () => { if (!confirm("Remove your YouTube key? Research stops until you add one again.")) return; await call("/key", { remove: true }); await refresh(); });
   if ($("#ig")) $("#ig").onclick = instagramBox;
-  if ($("#ig-off")) $("#ig-off").onclick = ownerOnPhone() ? disconnectInstagram : guard(async () => { await call("/instagram", { remove: true }); await refresh(); });
+  if ($("#ig-off")) $("#ig-off").onclick = ownerOnPhone() ? disconnectInstagram : guard(async () => { if (!confirm("Disconnect Instagram? To connect again you'll need a new token.")) return; await call("/instagram", { remove: true }); await refresh(); });
   if ($("#gone")) $("#gone").onclick = guard(async () => { if (!confirm(`Remove ${S.channel} and everything saved for it? This can't be undone.`)) return; const { id } = await call("/channel", { remove: true }); await open(id, "short"); });
   if ($("#back")) $("#back").onclick = guard(async () => { await call("/hide", { reset: true }); await refresh(); });
   const lines = (id) => $(id)?.value.split("\n") ?? [];
